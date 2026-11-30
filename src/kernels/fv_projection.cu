@@ -13,11 +13,11 @@ namespace fv_projection_cuda
 	//{
 	//	unsigned int i = threadIdx.x + blockIdx.x * blockDim.x;
 	//	unsigned int j = threadIdx.y + blockIdx.y * blockDim.y;
-	//	unsigned int l = i + dev.offset * j;
+	//	unsigned int l = i + dev.grid.offset * j;
 
 	//	double rhs = 0.0;
 
-	//	if (i <= dev.nx && j <= dev.ny && l < dev.N) // ???
+	//	if (i <= dev.grid.nx && j <= dev.grid.ny && l < dev.grid.N) // ???
 	//	{
 	//		//x
 	//		if (i > 0)
@@ -30,7 +30,7 @@ namespace fv_projection_cuda
 	//			else if (dev.xbc == periodic) rhs += west(T0, l, 2, 0);
 	//		}
 
-	//		if (i < dev.nx - 1)
+	//		if (i < dev.grid.nx - 1)
 	//		{
 	//			rhs += east(T0, l);
 	//		}
@@ -50,7 +50,7 @@ namespace fv_projection_cuda
 	//			rhs += south(T0, l, 2, 0);
 	//		}
 
-	//		if (j < dev.ny - 1)
+	//		if (j < dev.grid.ny - 1)
 	//		{
 	//			rhs += north(T0, l);
 	//		}
@@ -59,7 +59,7 @@ namespace fv_projection_cuda
 	//			rhs += north(T0, l, 2, 0);
 	//		}
 
-	//		T[l] = T0[l] + dev.tau / dev.dV * rhs;
+	//		T[l] = T0[l] + dev.tau / dev.grid.dV * rhs;
 	//	}
 	//}
 	//
@@ -77,8 +77,8 @@ namespace fv_projection_cuda
 
 //__device__ double laplaceX(double* f, unsigned int l, Side s, double bc_val)
 //{
-//	if (s == Side::center)		return dev.Sx * ((f[l + 1] - f[l]) / dev.hx - ((f[l] - f[l - 1]) / dev.hx));
-//	else if (s == Side::west)	return dev.Sx * ((f[l + 1] - f[l]) / dev.hx - ((f[l] - f[l - 1]) / dev.hx));
+//	if (s == Side::center)		return dev.grid.Sx * ((f[l + 1] - f[l]) / dev.grid.hx - ((f[l] - f[l - 1]) / dev.grid.hx));
+//	else if (s == Side::west)	return dev.grid.Sx * ((f[l + 1] - f[l]) / dev.grid.hx - ((f[l] - f[l - 1]) / dev.grid.hx));
 //	else if (s == Side::east)	return (bc_val);
 //}
 //
@@ -86,7 +86,7 @@ namespace fv_projection_cuda
 //__device__ double laplace(double* f, unsigned int l, unsigned int i, unsigned int j)
 //{
 //	double lapl = 0.0;
-//	lapl += dev.Sx * ((f[l + 1] - f[l]) / dev.hx - ((f[l] - f[l - 1]) / dev.hx));
-//	lapl += dev.Sy * ((f[l + dev.offset] - f[l]) / dev.hy - ((f[l] - f[l - dev.offset]) / dev.hy));
+//	lapl += dev.grid.Sx * ((f[l + 1] - f[l]) / dev.grid.hx - ((f[l] - f[l - 1]) / dev.grid.hx));
+//	lapl += dev.grid.Sy * ((f[l + dev.grid.offset] - f[l]) / dev.grid.hy - ((f[l] - f[l - dev.grid.offset]) / dev.grid.hy));
 //	return lapl;
 //}

@@ -3,6 +3,8 @@
 #include "device_launch_parameters.h"
 #include <cuda.h>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 //#include "nvidia_kernels.h"
 #include <cooperative_groups/reduce.h>
 namespace cg = cooperative_groups;
@@ -191,23 +193,18 @@ CudaReduction::CudaReduction(unsigned int N, unsigned int thr)
 {
 	set_reduced_size(N, thr, true);
 
-	if (res_array != nullptr) cudaFree(res_array);
-	cudaMalloc((void**)&res_array, sizeof(double) * N_v[1]);
-
-	if (arr != nullptr) delete[] arr;
-	arr = new double* [steps + 1];
+	arr = new double*[steps + 1]{};
+	const auto status = cudaMalloc(&res_array, sizeof(double) * N_v[1]);
+	if (status != cudaSuccess)
+	{
+		delete[] arr;
+		throw std::runtime_error(std::string("Allocating CUDA reduction buffer failed: ") + cudaGetErrorString(status));
+	}
 }
 
 CudaReduction::CudaReduction(double* device_ptr, unsigned int N, unsigned int thr)
+	: CudaReduction(N, thr)
 {
-	set_reduced_size(N, thr, true);
-
-	if (res_array != nullptr) cudaFree(res_array);
-	cudaMalloc((void**)&res_array, sizeof(double) * N_v[1]);
-
-	if (arr != nullptr) delete[] arr;
-	arr = new double* [steps + 1];
-
 	arr[0] = device_ptr;
 	for (unsigned int i = 1; i <= steps; i++)
 		arr[i] = res_array;

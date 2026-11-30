@@ -49,6 +49,7 @@ public:
 	{
 		set_kernel(N_, kernel_, args_, main, grid_, block_, smem_, stream_);
 	}
+	~CuPoisson() { delete CR; }
 
 	/**
 	* N - the size of
@@ -61,6 +62,7 @@ public:
 	*/
 	void set_kernel(unsigned int N_, void* kernel_, void** args_, std::pair<int, int> main, dim3 grid_, dim3 block_, size_t smem_ = 0, cudaStream_t stream_ = 0)
 	{
+		auto* reduction = new CudaReduction(*static_cast<double**>(args_[main.first]), N_, 512);
 		gridDim = grid_;
 		blockDim = block_;
 		kernel = kernel_;
@@ -71,7 +73,8 @@ public:
 		main_index = main;
 		N = N_;		
 		Nbytes = sizeof(double) * N;
-		CR = new CudaReduction(ptr_(main_index.first), N, 512);
+		delete CR;
+		CR = reduction;
 	}
 
 
@@ -166,6 +169,6 @@ public:
 //	unsigned int i = threadIdx.x + blockIdx.x * blockDim.x;
 //	unsigned int j = threadIdx.y + blockIdx.y * blockDim.y;
 //	unsigned int k = threadIdx.z + blockIdx.z * blockDim.z;
-//	unsigned int l = i + dev.offset * j + dev.offset2 * k;
+//	unsigned int l = i + dev.grid.offset * j + dev.grid.offset2 * k;
 //	if (l < N)	f_old[l] = f_new[l];
 //}

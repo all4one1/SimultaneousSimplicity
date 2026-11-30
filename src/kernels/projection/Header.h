@@ -2,7 +2,7 @@
 #include "device_launch_parameters.h"
 
 #include <stdio.h>
-#include "types_project.h"
+#include "../../common/types.h"
 #include <iostream>
 #include <vector>
 #include <array>
@@ -23,7 +23,7 @@ struct Boundary
 //using walls = std::array<Boundary, 6>;
 struct DomainBounds
 {
-	std::array<Boundary, 6> boundaries;
+	std::array<Boundary, static_cast<size_t>(Side::back) + 1> boundaries;
 	int dim = 1;
 	double* v = nullptr;
 	int nx, ny, nz, offset, offset2;
@@ -69,16 +69,16 @@ template<Side side>
 __device__ double value(Variable* f_, unsigned int l, bool wall = false)
 {
 	const auto& f = *f_;
-	const auto& hx = f_->conf.hx;
-	const auto& hy = f_->conf.hy;
-	const auto& hz = f_->conf.hz;
+	const auto& hx = f_->conf.grid.hx;
+	const auto& hy = f_->conf.grid.hy;
+	const auto& hz = f_->conf.grid.hz;
 					 
-	const auto& nx = f_->conf.nx;
-	const auto& ny = f_->conf.ny;
-	const auto& nz = f_->conf.nz;
+	const auto& nx = f_->conf.grid.nx;
+	const auto& ny = f_->conf.grid.ny;
+	const auto& nz = f_->conf.grid.nz;
 
-	const auto& offset = f_->conf.offset;
-	const auto& offset2 = f_->conf.offset2;
+	const auto& offset = f_->conf.grid.offset;
+	const auto& offset2 = f_->conf.grid.offset2;
 	const auto& border_value = f_->bounds[side].value;
 	const auto& type = f_->bounds[side].type;
 
@@ -136,16 +136,16 @@ template<Side side>
 __device__ double deriv(Variable* f_, unsigned int l, bool wall = false)
 {
 	const auto& f = *f_;
-	const auto& hx = f_->conf.hx;
-	const auto& hy = f_->conf.hy;
-	const auto& hz = f_->conf.hz;
+	const auto& hx = f_->conf.grid.hx;
+	const auto& hy = f_->conf.grid.hy;
+	const auto& hz = f_->conf.grid.hz;
 
-	const auto& nx = f_->conf.nx;
-	const auto& ny = f_->conf.ny;
-	const auto& nz = f_->conf.nz;
+	const auto& nx = f_->conf.grid.nx;
+	const auto& ny = f_->conf.grid.ny;
+	const auto& nz = f_->conf.grid.nz;
 
-	const auto& offset = f_->conf.offset;
-	const auto& offset2 = f_->conf.offset2;
+	const auto& offset = f_->conf.grid.offset;
+	const auto& offset2 = f_->conf.grid.offset2;
 	const auto& border_value = f_->bounds[side].value;
 	const auto& type = f_->bounds[side].type;
 

@@ -1,5 +1,11 @@
 #pragma once
 
+#include <atomic>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <string>
 #include <windows.h>
 #include <iostream>
@@ -10,7 +16,7 @@
 #include <vector>
 #include <map>
 #include <conio.h> // Windows-specific
-#include "types_project.h"
+#include "types.h"
 
 
 using std::string;
@@ -27,6 +33,8 @@ struct RUN_STATE
 	std::atomic<int> stop_signal { 0 };
 	int read_recovery = 0, compute_mode = 0;
 	int call_i = 0, call_max = 1000, full_reset = 0;
+	double incr_parameter = 0.0;
+	unsigned int heatflux = 0, full_fields = 0;
 	double timeq = 0, time_sec = 0, timeq_limit = 10000, timeq_minimal = 0;
 	size_t iter = 0;
 	std::string note = "";
@@ -40,12 +48,12 @@ struct RUN_STATE
 		stop_signal = 0;
 	}
 
-	void check_stop_by_click(int s)
+	void check_stop_by_click(int s, const char stop_key = 's')
 	{
 		if (_kbhit())
 		{
 			char key = _getch();
-			if (key == 's')
+			if (key == stop_key)
 			{
 				stop_signal = s;
 				std::cout << "SIGNAL: " << stop_signal << std::endl;
@@ -53,8 +61,8 @@ struct RUN_STATE
 
 		}
 	}
-};
 
+};
 
 struct ReadingFile
 {
@@ -323,7 +331,6 @@ public:
 	}
 };
 
-
 size_t allocate_host_arrays(std::vector<double**> v, size_t N)
 {
 	size_t Nbytes = sizeof(double) * N;
@@ -455,7 +462,7 @@ struct Checker
 };
 
 
-#define INDEX(i, j, k) i + host.offset * j + host.offset2 * k
+#define INDEX(i, j, k) i + host.grid.offset * j + host.grid.offset2 * k
 
 void pauseWithLineInfo(const std::string& file, int line)
 {
@@ -476,10 +483,10 @@ void write_fields2d(std::string folder, std::string name, Configuration& c, std:
 	all << "x, y, " + head << endl;
 	
 	//all << setprecision(16) << fixed;
-	for (unsigned int j = 0; j <= c.ny; j++) {
-		for (unsigned int i = 0; i <= c.nx; i++) {
-			unsigned int l = i + c.offset * j;
-			all << i * c.hx << " " << j * c.hy << " ";
+	for (unsigned int j = 0; j <= c.grid.ny; j++) {
+		for (unsigned int i = 0; i <= c.grid.nx; i++) {
+			unsigned int l = i + c.grid.offset * j;
+			all << i * c.grid.hx << " " << j * c.grid.hy << " ";
 			for (auto& it : v)
 			{
 				all << it[l] << " ";
@@ -496,10 +503,10 @@ void write_x_line(unsigned int j, std::string folder, std::string name, Configur
 	std::ofstream w(str.c_str());
 
 	w << "x, " + head << endl;
-	for (unsigned int i = 0; i <= c.nx; i++) 
+	for (unsigned int i = 0; i <= c.grid.nx; i++)
 	{
-		unsigned int l = i + c.offset * j;
-		w << i * c.hx << " ";
+		unsigned int l = i + c.grid.offset * j;
+		w << i * c.grid.hx << " ";
 		for (auto& it : v)
 		{
 			w << it[l] << " ";
@@ -513,10 +520,10 @@ unsigned int vortex_count(unsigned int j,  Configuration& c, double *ksi)
 {
 	unsigned int count = 0;
 
-	for (unsigned int i = 1; i <= c.nx - 1; i++)
+	for (unsigned int i = 1; i <= c.grid.nx - 1; i++)
 	{
-		unsigned int l2 = i + c.offset * j;
-		unsigned int l1 = (i - 1) + c.offset * j;
+		unsigned int l2 = i + c.grid.offset * j;
+		unsigned int l1 = (i - 1) + c.grid.offset * j;
 
 		if (ksi[l2] * ksi[l1] < 0) count++;
 	}
@@ -529,14 +536,14 @@ unsigned int vortex_count(unsigned int j,  Configuration& c, double *ksi)
 //	size_t n = v.size();
 //	std::vector<double> maxv(n);
 //
-//	for (unsigned int i = 0; i <= c.nx; i++)
+//	for (unsigned int i = 0; i <= c.grid.nx; i++)
 //	{
 //		for (size_t i = 0; i < n; i++)
 //		{
 //			maxv[i] = v[i][0];
 //		}
 //
-//		unsigned int l = i + c.offset * j;
+//		unsigned int l = i + c.grid.offset * j;
 //		for (size_t i = 0; i < n; i++)
 //		{
 //			if (v[i][l] > maxv[i])
@@ -591,17 +598,15 @@ std::streamoff fileSize(const std::string& filePath) {
 	return bytes.operator std::streamoff(); 	//file size in bytes
 }
 
-void addFolder(std::string fname, std::string &global)
+void addFolder(std::string fname)
 {
 	#ifdef __linux__ 
 		string str = "mkdir -p " + fname +"/";
-		global = fname + "/";
 		system(str.c_str());
 	#endif
 	
 	#ifdef _WIN32
 		CreateDirectoryA(fname.c_str(), NULL);
-		global = fname + "//";
 	#endif
 }
 
@@ -690,9 +695,9 @@ void velocity_stats(Configuration &c, double *vx, double *vy, StatValues &stat) 
 	stat.Ek = stat.Vmax = stat.Vx = stat.Vy = 0.0;
 
 	unsigned int l = 0;
-	for (unsigned int j = 0; j <= c.ny; j++) {
-		for (unsigned int i = 0; i <= c.nx; i++) {
-			l = i + c.offset * j;
+	for (unsigned int j = 0; j <= c.grid.ny; j++) {
+		for (unsigned int i = 0; i <= c.grid.nx; i++) {
+			l = i + c.grid.offset * j;
 			VX = abs(vx[l]);
 			VY = abs(vy[l]);
 
@@ -703,27 +708,27 @@ void velocity_stats(Configuration &c, double *vx, double *vy, StatValues &stat) 
 			if (VY > stat.Vy) stat.Vy = VY;
 		}
 	}
-	stat.Ek = stat.Ek / 2.0 * c.hx * c.hy;
+	stat.Ek = stat.Ek / 2.0 * c.grid.hx * c.grid.hy;
 
-	stat.Cu = stat.Vx * c.tau / c.hx + stat.Vy * c.tau / c.hy;
+	stat.Cu = stat.Vx * c.tau / c.grid.hx + stat.Vy * c.tau / c.grid.hy;
 
-	std::vector<double> Pe = { (stat.Vx * c.hx + stat.Vy * c.hy) * c.Pr, (stat.Vx * c.hx + stat.Vy * c.hy) * 1, (stat.Vx * c.hx + stat.Vy * c.hy) * (c.Le * c.Pr) };
+	std::vector<double> Pe = { (stat.Vx * c.grid.hx + stat.Vy * c.grid.hy) * c.physics.Pr, (stat.Vx * c.grid.hx + stat.Vy * c.grid.hy) * 1, (stat.Vx * c.grid.hx + stat.Vy * c.grid.hy) * (c.physics.Le * c.physics.Pr) };
 
 	stat.Pe = *(std::max_element(Pe.begin(), Pe.end()));
 }
 
-void make_full(Configuration &c, double* full, double* add)
+void make_full(const Configuration& c, double* full, const double* add, unsigned int full_fields)
 {
-	for (unsigned int j = 0; j <= c.ny; j++) {
-		for (unsigned int i = 0; i <= c.nx; i++)
+	for (unsigned int j = 0; j <= c.grid.ny; j++) {
+		for (unsigned int i = 0; i <= c.grid.nx; i++)
 		{
-			int l = i + c.offset * j;
-			double x = i * c.hx;
-			double y = j * c.hy;
+			int l = i + c.grid.offset * j;
+			double x = i * c.grid.hx;
+			double y = j * c.grid.hy;
 
 			full[l] = add[l];
-			if (c.full_fields == 0) 
-				full[l] += -c.grav_x * x - c.grav_y * y;
+			if (full_fields == 0)
+				full[l] += -c.physics.grav_x * x - c.physics.grav_y * y;
 		}
 	}
 };
@@ -734,40 +739,40 @@ void Nu_y(Configuration &c, double* f, double &Nu_top, double &Nu_down, double p
 
 	auto dy1 = [&](unsigned int l)
 	{
-		return abs((f[l + c.offset] - f[l])) / c.hy;
+		return abs((f[l + c.grid.offset] - f[l])) / c.grid.hy;
 	};
 	auto dy1_ = [&](unsigned int l)
 	{
-		return abs((f[l] - f[l - c.offset])) / c.hy;
+		return abs((f[l] - f[l - c.grid.offset])) / c.grid.hy;
 	};
 
 	unsigned int l;
-	for (unsigned int i = 0; i <= c.nx - 1; i++)
+	for (unsigned int i = 0; i <= c.grid.nx - 1; i++)
 	{
 		l = i;
-		Nu_down += (dy1(l) + dy1(l + 1)) / 2.0 * c.hx;
-		l = i + c.offset * (c.ny - 1);
-		Nu_top  += (dy1_(l) + dy1_(l + 1)) / 2.0 * c.hx;
+		Nu_down += (dy1(l) + dy1(l + 1)) / 2.0 * c.grid.hx;
+		l = i + c.grid.offset * (c.grid.ny - 1);
+		Nu_top  += (dy1_(l) + dy1_(l + 1)) / 2.0 * c.grid.hx;
 	}
 
-	Nu_down = Nu_down / c.Lx + plus_const;
-	Nu_top = Nu_top / c.Lx + plus_const;
+	Nu_down = Nu_down / c.grid.Lx + plus_const;
+	Nu_top = Nu_top / c.grid.Lx + plus_const;
 
 }
 void Nu_y_for_fixed_flux(Configuration &c, double *f, double &Nu_) {
 	Nu_ = 0;
 	unsigned int l;
 	double s_top = 0, s_bottom = 0;
-	for (unsigned int i = 1; i <= c.nx - 1; i++)
+	for (unsigned int i = 1; i <= c.grid.nx - 1; i++)
 	{
-		l = i + c.offset * (c.ny);
+		l = i + c.grid.offset * (c.grid.ny);
 		s_top += f[l];
 
 		l = i;
 		s_bottom += f[l];
 	}
-	s_top = s_top / (c.nx - 1);
-	s_bottom = s_bottom / (c.nx - 1);
+	s_top = s_top / (c.grid.nx - 1);
+	s_bottom = s_bottom / (c.grid.nx - 1);
 
 	Nu_ = 1.0 / (s_bottom - s_top);
 }
@@ -777,13 +782,13 @@ void Nu_y_for_fixed_flux2(Configuration& c, double* T, double* vy, double coef, 
 	Nu = 0;
 
 	auto dy1 = [&c](unsigned int l, double* f) {
-		return (f[l + c.offset] - f[l - c.offset]) / (2.0 * c.hy);
+		return (f[l + c.grid.offset] - f[l - c.grid.offset]) / (2.0 * c.grid.hy);
 		};
 	auto dy1_up = [&c](unsigned int l, double* f) {
-		return  -0.5 * (3.0 * f[l] - 4.0 * f[l + c.offset] + f[l + 2 * c.offset]) / c.hy;
+		return  -0.5 * (3.0 * f[l] - 4.0 * f[l + c.grid.offset] + f[l + 2 * c.grid.offset]) / c.grid.hy;
 		};
 	auto dy1_down = [&c](unsigned int l, double* f) {
-		return  0.5 * (3.0 * f[l] - 4.0 * f[l - c.offset] + f[l - 2 * c.offset]) / c.hy;
+		return  0.5 * (3.0 * f[l] - 4.0 * f[l - c.grid.offset] + f[l - 2 * c.grid.offset]) / c.grid.hy;
 		};
 
 	//double s_top = 0, s_bottom = 0;
@@ -792,18 +797,18 @@ void Nu_y_for_fixed_flux2(Configuration& c, double* T, double* vy, double coef, 
 	unsigned int l = 0;
 
 	unsigned int first = 1;
-	unsigned int last = c.nx - 1;
-	double A = c.hx * (last - first);
+	unsigned int last = c.grid.nx - 1;
+	double A = c.grid.hx * (last - first);
 
-	for (unsigned int j = 0; j <= c.ny; j++) {
+	for (unsigned int j = 0; j <= c.grid.ny; j++) {
 		for (unsigned int i = first; i <= last; i++) {
-			l = i + c.offset * j;
+			l = i + c.grid.offset * j;
 
-			TW += vy[l] * T[l] * c.dV;
+			TW += vy[l] * T[l] * c.grid.dV;
 
-			if (j == 0)			dTz += dy1_up(l, T) * c.dV;
-			else if (j == c.ny)	dTz += dy1_down(l, T) * c.dV;
-			else				dTz += dy1(l, T) * c.dV;
+			if (j == 0)			dTz += dy1_up(l, T) * c.grid.dV;
+			else if (j == c.grid.ny)	dTz += dy1_down(l, T) * c.grid.dV;
+			else				dTz += dy1(l, T) * c.grid.dV;
 		}
 	}
 	Nu = (-dTz / coef + TW) / (-dTz / coef);
@@ -814,9 +819,9 @@ double max_difference(Configuration& c, double* f) {
 	unsigned int top, bot;
 
 	//double s_top = 0, s_bottom = 0;
-	for (unsigned int i = 0; i <= c.nx; i++)
+	for (unsigned int i = 0; i <= c.grid.nx; i++)
 	{
-		top = i + c.offset * (c.ny);
+		top = i + c.grid.offset * (c.grid.ny);
 		bot = i;
 
 		double d = abs(f[top] - f[bot]);
@@ -847,12 +852,12 @@ struct Backup
 
 		std::ofstream write(backup_name[0]);
 		write << "x, y, " + head << endl;
-		write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.Ra << endl;
+		write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.physics.Ra << endl;
 		write << std::setprecision(10) << std::fixed;
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				unsigned int l = i + c.offset * j;
-				write << i * c.hx << " " << j * c.hy << " ";
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				unsigned int l = i + c.grid.offset * j;
+				write << i * c.grid.hx << " " << j * c.grid.hy << " ";
 				for (auto& it : v)
 				{
 					write << it[l] << " ";
@@ -865,12 +870,12 @@ struct Backup
 		{
 			std::ofstream write(backup_name[1]);
 			write << "x, y, " + head << endl;
-			write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.Ra << endl;
+			write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.physics.Ra << endl;
 			write << std::setprecision(10) << std::fixed;
-			for (unsigned int j = 0; j <= c.ny; j++) {
-				for (unsigned int i = 0; i <= c.nx; i++) {
-					unsigned int l = i + c.offset * j;
-					write << i * c.hx << " " << j * c.hy << " ";
+			for (unsigned int j = 0; j <= c.grid.ny; j++) {
+				for (unsigned int i = 0; i <= c.grid.nx; i++) {
+					unsigned int l = i + c.grid.offset * j;
+					write << i * c.grid.hx << " " << j * c.grid.hy << " ";
 					for (auto& it : v)
 					{
 						write << it[l] << " ";
@@ -909,12 +914,12 @@ struct Backup
 			ss >> substr; iter = atoi(substr.c_str());
 			ss >> substr; time = atof(substr.c_str());
 			ss >> substr; call_i = atoi(substr.c_str());
-			ss >> substr; c.Ra = atof(substr.c_str());
+			ss >> substr; c.physics.Ra = atof(substr.c_str());
 		}
 
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				unsigned int l = i + c.offset * j;
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				unsigned int l = i + c.grid.offset * j;
 
 				ss.str(""); 
 				ss.clear(); 
@@ -945,9 +950,9 @@ struct Backup
 		for (unsigned int q = 0; q < skip_lines; q++)
 			getline(read, str);
 
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				unsigned int l = i + c.offset * j;
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				unsigned int l = i + c.grid.offset * j;
 
 				ss.str("");
 				ss.clear();
@@ -1083,79 +1088,79 @@ struct Trajectory
 		unsigned int i1, j1, k1, i2, j2, k2;
 		double VX, VY, VZ, x1, x2, y1, y2, z1, z2, h3;
 		double inp;
-		h3 = c.dV;
+		h3 = c.grid.dV;
 		#define zero 1e-10
 
 		//i1, i2
-		if (modf((x / c.hx), &inp) < zero) {
-			i1 = unsigned int(x / c.hx);
+		if (modf((x / c.grid.hx), &inp) < zero) {
+			i1 = unsigned int(x / c.grid.hx);
 			i2 = i1 + 1;
-			if (i1 == c.nx) {
-				i2 = c.nx;
+			if (i1 == c.grid.nx) {
+				i2 = c.grid.nx;
 				i1 = i2 - 1;
 			}
 		}
 		else {
-			i1 = unsigned int(floor(x / c.hx));
-			i2 = unsigned int(ceil(x / c.hx));
+			i1 = unsigned int(floor(x / c.grid.hx));
+			i2 = unsigned int(ceil(x / c.grid.hx));
 		}
 
 		//j1,j2
-		if (modf((y / c.hy), &inp) < zero) {
-			j1 = unsigned int(y / c.hy);
+		if (modf((y / c.grid.hy), &inp) < zero) {
+			j1 = unsigned int(y / c.grid.hy);
 			j2 = j1 + 1;
-			if (j1 == c.ny) {
-				j2 = c.ny;
+			if (j1 == c.grid.ny) {
+				j2 = c.grid.ny;
 				j1 = j2 - 1;
 			}
 		}
 		else {
-			j1 = unsigned int(floor(y / c.hy));
-			j2 = unsigned int(ceil(y / c.hy));
+			j1 = unsigned int(floor(y / c.grid.hy));
+			j2 = unsigned int(ceil(y / c.grid.hy));
 		}
 
 		//k1,k2
-		if (modf((z / c.hz), &inp) < zero) {
-			k1 = unsigned int(z / c.hz);
+		if (modf((z / c.grid.hz), &inp) < zero) {
+			k1 = unsigned int(z / c.grid.hz);
 			k2 = k1 + 1;
-			if (k1 == c.nz) {
-				k2 = c.nz;
+			if (k1 == c.grid.nz) {
+				k2 = c.grid.nz;
 				k1 = k2 - 1;
 			}
 		}
 		else {
-			k1 = unsigned int(floor(z / c.hz));
-			k2 = unsigned int(ceil(z / c.hz));
+			k1 = unsigned int(floor(z / c.grid.hz));
+			k2 = unsigned int(ceil(z / c.grid.hz));
 		}
 
 
-		x1 = c.hx * i1; x2 = c.hx * i2;
-		y1 = c.hy * j1; y2 = c.hy * j2;
-		z1 = c.hz * k1; z2 = c.hz * k2;
+		x1 = c.grid.hx * i1; x2 = c.grid.hx * i2;
+		y1 = c.grid.hy * j1; y2 = c.grid.hy * j2;
+		z1 = c.grid.hz * k1; z2 = c.grid.hz * k2;
 		if (vz == nullptr)
 		{
 			z2 = 1;
 			z1 = 0;
 		}
 
-		VX = vx[i1 + c.offset * j1 + c.offset2 * k1] * (x2 - x) * (y2 - y) * (z2 - z) +
-			vx[i1 + c.offset * j1 + c.offset2 * k2] * (x2 - x) * (y2 - y) * (-z1 + z) +
-			vx[i1 + c.offset * j2 + c.offset2 * k1] * (x2 - x) * (-y1 + y) * (z2 - z) +
-			vx[i1 + c.offset * j2 + c.offset2 * k2] * (x2 - x) * (-y1 + y) * (-z1 + z) +
-			vx[i2 + c.offset * j1 + c.offset2 * k1] * (-x1 + x) * (y2 - y) * (z2 - z) +
-			vx[i2 + c.offset * j1 + c.offset2 * k2] * (-x1 + x) * (y2 - y) * (-z1 + z) +
-			vx[i2 + c.offset * j2 + c.offset2 * k1] * (-x1 + x) * (-y1 + y) * (z2 - z) +
-			vx[i2 + c.offset * j2 + c.offset2 * k2] * (-x1 + x) * (-y1 + y) * (-z1 + z);
+		VX = vx[i1 + c.grid.offset * j1 + c.grid.offset2 * k1] * (x2 - x) * (y2 - y) * (z2 - z) +
+			vx[i1 + c.grid.offset * j1 + c.grid.offset2 * k2] * (x2 - x) * (y2 - y) * (-z1 + z) +
+			vx[i1 + c.grid.offset * j2 + c.grid.offset2 * k1] * (x2 - x) * (-y1 + y) * (z2 - z) +
+			vx[i1 + c.grid.offset * j2 + c.grid.offset2 * k2] * (x2 - x) * (-y1 + y) * (-z1 + z) +
+			vx[i2 + c.grid.offset * j1 + c.grid.offset2 * k1] * (-x1 + x) * (y2 - y) * (z2 - z) +
+			vx[i2 + c.grid.offset * j1 + c.grid.offset2 * k2] * (-x1 + x) * (y2 - y) * (-z1 + z) +
+			vx[i2 + c.grid.offset * j2 + c.grid.offset2 * k1] * (-x1 + x) * (-y1 + y) * (z2 - z) +
+			vx[i2 + c.grid.offset * j2 + c.grid.offset2 * k2] * (-x1 + x) * (-y1 + y) * (-z1 + z);
 		VX = VX / h3;
 
-		VY = vy[i1 + c.offset * j1 + c.offset2 * k1] * (x2 - x) * (y2 - y) * (z2 - z) +
-			vy[i1 + c.offset * j1 + c.offset2 * k2] * (x2 - x) * (y2 - y) * (-z1 + z) +
-			vy[i1 + c.offset * j2 + c.offset2 * k1] * (x2 - x) * (-y1 + y) * (z2 - z) +
-			vy[i1 + c.offset * j2 + c.offset2 * k2] * (x2 - x) * (-y1 + y) * (-z1 + z) +
-			vy[i2 + c.offset * j1 + c.offset2 * k1] * (-x1 + x) * (y2 - y) * (z2 - z) +
-			vy[i2 + c.offset * j1 + c.offset2 * k2] * (-x1 + x) * (y2 - y) * (-z1 + z) +
-			vy[i2 + c.offset * j2 + c.offset2 * k1] * (-x1 + x) * (-y1 + y) * (z2 - z) +
-			vy[i2 + c.offset * j2 + c.offset2 * k2] * (-x1 + x) * (-y1 + y) * (-z1 + z);
+		VY = vy[i1 + c.grid.offset * j1 + c.grid.offset2 * k1] * (x2 - x) * (y2 - y) * (z2 - z) +
+			vy[i1 + c.grid.offset * j1 + c.grid.offset2 * k2] * (x2 - x) * (y2 - y) * (-z1 + z) +
+			vy[i1 + c.grid.offset * j2 + c.grid.offset2 * k1] * (x2 - x) * (-y1 + y) * (z2 - z) +
+			vy[i1 + c.grid.offset * j2 + c.grid.offset2 * k2] * (x2 - x) * (-y1 + y) * (-z1 + z) +
+			vy[i2 + c.grid.offset * j1 + c.grid.offset2 * k1] * (-x1 + x) * (y2 - y) * (z2 - z) +
+			vy[i2 + c.grid.offset * j1 + c.grid.offset2 * k2] * (-x1 + x) * (y2 - y) * (-z1 + z) +
+			vy[i2 + c.grid.offset * j2 + c.grid.offset2 * k1] * (-x1 + x) * (-y1 + y) * (z2 - z) +
+			vy[i2 + c.grid.offset * j2 + c.grid.offset2 * k2] * (-x1 + x) * (-y1 + y) * (-z1 + z);
 		VY = VY / h3;
 		//cout << VX * c.tau << " " << VY * c.tau << endl;
 			 
@@ -1164,24 +1169,24 @@ struct Trajectory
 
 		if (vz != nullptr)
 		{
-			VZ = vz[i1 + c.offset * j1 + c.offset2 * k1] * (x2 - x) * (y2 - y) * (z2 - z) +
-				vz[i1 + c.offset * j1 + c.offset2 * k2] * (x2 - x) * (y2 - y) * (-z1 + z) +
-				vz[i1 + c.offset * j2 + c.offset2 * k1] * (x2 - x) * (-y1 + y) * (z2 - z) +
-				vz[i1 + c.offset * j2 + c.offset2 * k2] * (x2 - x) * (-y1 + y) * (-z1 + z) +
-				vz[i2 + c.offset * j1 + c.offset2 * k1] * (-x1 + x) * (y2 - y) * (z2 - z) +
-				vz[i2 + c.offset * j1 + c.offset2 * k2] * (-x1 + x) * (y2 - y) * (-z1 + z) +
-				vz[i2 + c.offset * j2 + c.offset2 * k1] * (-x1 + x) * (-y1 + y) * (z2 - z) +
-				vz[i2 + c.offset * j2 + c.offset2 * k2] * (-x1 + x) * (-y1 + y) * (-z1 + z);
+			VZ = vz[i1 + c.grid.offset * j1 + c.grid.offset2 * k1] * (x2 - x) * (y2 - y) * (z2 - z) +
+				vz[i1 + c.grid.offset * j1 + c.grid.offset2 * k2] * (x2 - x) * (y2 - y) * (-z1 + z) +
+				vz[i1 + c.grid.offset * j2 + c.grid.offset2 * k1] * (x2 - x) * (-y1 + y) * (z2 - z) +
+				vz[i1 + c.grid.offset * j2 + c.grid.offset2 * k2] * (x2 - x) * (-y1 + y) * (-z1 + z) +
+				vz[i2 + c.grid.offset * j1 + c.grid.offset2 * k1] * (-x1 + x) * (y2 - y) * (z2 - z) +
+				vz[i2 + c.grid.offset * j1 + c.grid.offset2 * k2] * (-x1 + x) * (y2 - y) * (-z1 + z) +
+				vz[i2 + c.grid.offset * j2 + c.grid.offset2 * k1] * (-x1 + x) * (-y1 + y) * (z2 - z) +
+				vz[i2 + c.grid.offset * j2 + c.grid.offset2 * k2] * (-x1 + x) * (-y1 + y) * (-z1 + z);
 			VZ = VZ / h3;
 			z = z + VZ * c.tau;
 		}
 
-		if (x < 0 + c.hx) x = x + c.Lx;
-		if (x > c.Lx - c.hx) x = x - c.Lx;
-		if (y < 0) y = y + c.Ly;
-		if (y > c.hy * c.ny) y = y - c.Ly;
-		if (z < 0 + c.hz) z = z + c.Lz;
-		if (z > c.Lz - c.hz) z = z - c.Lz;
+		if (x < 0 + c.grid.hx) x = x + c.grid.Lx;
+		if (x > c.grid.Lx - c.grid.hx) x = x - c.grid.Lx;
+		if (y < 0) y = y + c.grid.Ly;
+		if (y > c.grid.hy * c.grid.ny) y = y - c.grid.Ly;
+		if (z < 0 + c.grid.hz) z = z + c.grid.Lz;
+		if (z > c.grid.Lz - c.grid.hz) z = z - c.grid.Lz;
 	}
 };
 

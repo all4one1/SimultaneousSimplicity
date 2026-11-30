@@ -1,7 +1,7 @@
 #pragma once
 
-#include "FromOuterSparse/SparseMatrix.h"
-#include "types_project.h"
+#include "../../FromOuterSparse/SparseMatrix.h"
+#include "../../common/types.h"
 
 namespace stream_cpu
 {
@@ -55,14 +55,14 @@ namespace stream_cpu
 	void transform_to_velocity(Configuration& c, double* ksi, double* vx, double* vy)
 	{
 		unsigned int l, ll;
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				l = i + c.offset * j;
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				l = i + c.grid.offset * j;
 
-				auto inner_x = [&](unsigned int q) {return (ksi[q + c.offset] - ksi[q - c.offset]) / (2.0 * c.hy);	};
-				auto inner_y = [&](unsigned int q) {return -(ksi[q + 1] - ksi[q - 1]) / (2.0 * c.hx);	};
+				auto inner_x = [&](unsigned int q) {return (ksi[q + c.grid.offset] - ksi[q - c.grid.offset]) / (2.0 * c.grid.hy);	};
+				auto inner_y = [&](unsigned int q) {return -(ksi[q + 1] - ksi[q - 1]) / (2.0 * c.grid.hx);	};
 
-				if (i > 0 && i < c.nx && j > 0 && j < c.ny)
+				if (i > 0 && i < c.grid.nx && j > 0 && j < c.grid.ny)
 				{
 					vx[l] = inner_x(l);
 					vy[l] = inner_y(l);
@@ -71,7 +71,7 @@ namespace stream_cpu
 				else
 				{
 
-					if (j == 0 || j == c.ny)
+					if (j == 0 || j == c.grid.ny)
 					{
 						vx[l] = vy[l] = 0;
 						continue;
@@ -79,7 +79,7 @@ namespace stream_cpu
 
 					if (c.xbc == closed)
 					{
-						if (i == 0 || i == c.nx)
+						if (i == 0 || i == c.grid.nx)
 						{
 							vx[l] = vy[l] = 0;
 							continue;
@@ -89,14 +89,14 @@ namespace stream_cpu
 					{
 						if (i == 0)
 						{
-							ll = (c.nx - 1) + c.offset * j;
+							ll = (c.grid.nx - 1) + c.grid.offset * j;
 							vx[l] = inner_x(ll);
 							vy[l] = inner_y(ll);
 							continue;
 						}
-						if (i == c.nx)
+						if (i == c.grid.nx)
 						{
-							ll = 1 + c.offset * j;
+							ll = 1 + c.grid.offset * j;
 							vx[l] = inner_x(ll);
 							vy[l] = inner_y(ll);
 							continue;
@@ -107,27 +107,27 @@ namespace stream_cpu
 		}
 	}
 
-	void form_matrix_with_2d_laplace_FD(SparseMatrix& M, Configuration& c, bc_type bcx, bc_type bcy, double coef = 1.0, double tau = 1e+10)
+	void form_matrix_with_2d_laplace_FD(SparseMatrix& M, const Grid& grid, bc_type bcx, bc_type bcy, double coef = 1.0, double tau = 1e+10)
 	{
-		M.resize(c.N);
+		M.resize(grid.N);
 
-		double ax = -1. / (c.hx * c.hx) * coef;
-		double ay = -1. / (c.hy * c.hy) * coef;
+		double ax = -1. / (grid.hx * grid.hx) * coef;
+		double ay = -1. / (grid.hy * grid.hy) * coef;
 
 		double at = 1.0 / tau;
 
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				unsigned int l = i + c.offset * j;
+		for (unsigned int j = 0; j <= grid.ny; j++) {
+			for (unsigned int i = 0; i <= grid.nx; i++) {
+				unsigned int l = i + grid.offset * j;
 				std::map<int, double> m;
 				/* INNER */
-				if (i > 0 && i < c.nx && j > 0 && j < c.ny)
+				if (i > 0 && i < grid.nx && j > 0 && j < grid.ny)
 				{
-					m[l - c.offset] = ay;
+					m[l - grid.offset] = ay;
 					m[l - 1] = ax;
 					m[l] = (-2.0 * ax - 2.0 * ay) + at;
 					m[l + 1] = ax;
-					m[l + c.offset] = ay;
+					m[l + grid.offset] = ay;
 
 					M.add_line_with_map(m, l);
 					continue;
@@ -140,7 +140,7 @@ namespace stream_cpu
 							M.add_line_with_map(m, l);
 							continue;
 						}
-						else if (j == c.ny) {
+						else if (j == grid.ny) {
 							m[l] = 1.0;
 							M.add_line_with_map(m, l);
 							continue;
@@ -150,25 +150,25 @@ namespace stream_cpu
 					{
 						if (j == 0) {
 							m[l] = 1.0;
-							m[l + c.offset] = -1.0;
+							m[l + grid.offset] = -1.0;
 							M.add_line_with_map(m, l);
 							continue;
 						}
-						else if (j == c.ny) {
+						else if (j == grid.ny) {
 							m[l] = 1.0;
-							m[l - c.offset] = -1.0;
+							m[l - grid.offset] = -1.0;
 							M.add_line_with_map(m, l);
 							continue;
 						}
 					}
 
 					if (bcx == Dirichlet) { 
-						if (i == 0 && (j > 0 && j < c.ny))
+						if (i == 0 && (j > 0 && j < grid.ny))
 						{
 							m[l] = 1.0;
 							M.add_line_with_map(m, l);
 						}
-						if (i == c.nx && (j > 0 && j < c.ny))
+						if (i == grid.nx && (j > 0 && j < grid.ny))
 						{
 							m[l] = 1.0;
 							M.add_line_with_map(m, l);
@@ -176,15 +176,15 @@ namespace stream_cpu
 						continue;
 					}
 					else if (bcx == periodic) { 
-						if (i == 0 && (j > 0 && j < c.ny)) {
-							unsigned int ll = c.nx - 1 + c.offset * j;
+						if (i == 0 && (j > 0 && j < grid.ny)) {
+							unsigned int ll = grid.nx - 1 + grid.offset * j;
 							m[l] = 1;
 							m[ll] = -1;
 							M.add_line_with_map(m, l);
 							continue;
 						}
-						if (i == c.nx && (j > 0 && j < c.ny)) {
-							unsigned int ll = 1 + c.offset * j;
+						if (i == grid.nx && (j > 0 && j < grid.ny)) {
+							unsigned int ll = 1 + grid.offset * j;
 							m[l] = 1;
 							m[ll] = -1;
 							M.add_line_with_map(m, l);
@@ -192,14 +192,14 @@ namespace stream_cpu
 						}
 					}
 					else if (bcx == Neumann) {
-						if (i == 0 && (j > 0 && j < c.ny)) {
+						if (i == 0 && (j > 0 && j < grid.ny)) {
 							m[l] = 1;
 							m[l + 1] = -1;
 							//m[l] = 3;	m[l + 1] = -4; m[l + 2] = 1;
 							M.add_line_with_map(m, l);
 							continue;
 						}
-						if (i == c.nx && (j > 0 && j < c.ny)) {
+						if (i == grid.nx && (j > 0 && j < grid.ny)) {
 							m[l] = 1;
 							m[l - 1] = -1;
 							//m[l] = 3;	m[l - 1] = -4;	m[l - 2] = 1;
@@ -214,11 +214,11 @@ namespace stream_cpu
 	}
 	void form_matrix_with_2d_laplace_FV(SparseMatrix& M, Configuration& c, bc_type bcx, bc_type bcy, double coef = 1.0, double tau = 1e+10)
 	{
-		M.resize(c.N);
+		M.resize(c.grid.N);
 
-		double ax = c.Sx / c.hx * coef;
-		double ay = c.Sy / c.hy * coef;
-		double at = c.dV / tau;
+		double ax = c.grid.Sx / c.grid.hx * coef;
+		double ay = c.grid.Sy / c.grid.hy * coef;
+		double at = c.grid.dV / tau;
 
 		auto index = [&](Side side, unsigned int l, bool periodic = false)
 		{
@@ -239,16 +239,16 @@ namespace stream_cpu
 					return l + 1;
 					break;
 				case Side::south:
-					return l - c.offset;
+					return l - c.grid.offset;
 					break;
 				case Side::north:
-					return l + c.offset;
+					return l + c.grid.offset;
 					break;
 				case Side::front:
-					return l - c.offset2;
+					return l - c.grid.offset2;
 					break;
 				case Side::back:
-					return l + c.offset2;
+					return l + c.grid.offset2;
 					break;
 				}
 			}
@@ -260,31 +260,31 @@ namespace stream_cpu
 				//	return l;
 				//	break;
 				case Side::west:
-					return l + (c.nx - 1);
+					return l + (c.grid.nx - 1);
 					break;
 				case Side::east:
-					return l - (c.nx - 1);
+					return l - (c.grid.nx - 1);
 					break;
 				case Side::south:
-					return l + (c.ny - 1) * c.offset;
+					return l + (c.grid.ny - 1) * c.grid.offset;
 					break;
 				case Side::north:
-					return l - (c.ny - 1) * c.offset;
+					return l - (c.grid.ny - 1) * c.grid.offset;
 					break;
 				case Side::front:
-					return l + (c.nz - 1) * c.offset2;
+					return l + (c.grid.nz - 1) * c.grid.offset2;
 					break;
 				case Side::back:
-					return l - (c.nz - 1) * c.offset2;
+					return l - (c.grid.nz - 1) * c.grid.offset2;
 					break;
 				}
 			}
 			return UINT_MAX;
 		};
 
-		for (unsigned int j = 0; j < c.ny; j++) {
-			for (unsigned int i = 0; i < c.nx; i++) {
-				unsigned int l = i + c.offset * j;
+		for (unsigned int j = 0; j < c.grid.ny; j++) {
+			for (unsigned int i = 0; i < c.grid.nx; i++) {
+				unsigned int l = i + c.grid.offset * j;
 				std::map<int, double> m;
 
 				auto flux = [&](Side side, double a, bool border, bc_type bc)
@@ -313,12 +313,12 @@ namespace stream_cpu
 				};
 
 				flux(Side::west, ax, i == 0, bcx);
-				flux(Side::east, ax, i == c.nx - 1, bcx);
+				flux(Side::east, ax, i == c.grid.nx - 1, bcx);
 
-				if (c.dim > 1)
+				if (c.grid.dim > 1)
 				{
 					flux(Side::south, ay, j == 0, bcy);
-					flux(Side::north, ay, j == c.ny - 1, bcy);
+					flux(Side::north, ay, j == c.grid.ny - 1, bcy);
 				}
 
 				m[index(Side::center, l)] += at;
@@ -343,9 +343,9 @@ namespace stream_cpu
 		//};
 
 
-		//for (unsigned int j = 0; j < c.ny; j++) {
-		//	for (unsigned int i = 0; i < c.nx; i++) {
-		//		unsigned int l = i + c.offset * j;
+		//for (unsigned int j = 0; j < c.grid.ny; j++) {
+		//	for (unsigned int i = 0; i < c.grid.nx; i++) {
+		//		unsigned int l = i + c.grid.offset * j;
 		//		std::map<int, double> m;
 		//		if (reset) b[l] = 0.0;
 
@@ -420,18 +420,18 @@ namespace stream_cpu
 		auto vF = [&](double* f, double* vx, double* vy, unsigned int l)
 		{
 			double dvx = 0, dvy = 0;
-			dvx = 0.5 * (f[l + 1] - f[l - 1]) / c.hx * vx[l];
-			dvy = 0.5 * (f[l + c.offset] - f[l - c.offset]) / c.hy * vy[l];
+			dvx = 0.5 * (f[l + 1] - f[l - 1]) / c.grid.hx * vx[l];
+			dvy = 0.5 * (f[l + c.grid.offset] - f[l - c.grid.offset]) / c.grid.hy * vy[l];
 
-			//dvx = vF2(l, vx, f, 1, c.hx);
-			//dvy = vF2(l, vy, f, c.offset, c.hy);
-			return dvx + dvy - (vx[l] * host.density_x + vy[l] * host.density_y);
+			//dvx = vF2(l, vx, f, 1, c.grid.hx);
+			//dvy = vF2(l, vy, f, c.grid.offset, c.grid.hy);
+			return dvx + dvy - (vx[l] * host.physics.density_x + vy[l] * host.physics.density_y);
 		};
 
 		unsigned int l; // ll;
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				l = i + c.offset * j;
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				l = i + c.grid.offset * j;
 				if (reset) rhs[l] = 0.0;
 
 				auto inner = [&](unsigned int q)
@@ -440,7 +440,7 @@ namespace stream_cpu
 				};
 
 
-				if (i > 0 && i < c.nx && j > 0 && j < c.ny)
+				if (i > 0 && i < c.grid.nx && j > 0 && j < c.grid.ny)
 				{
 					rhs[l] = inner(l);
 				}
@@ -452,7 +452,7 @@ namespace stream_cpu
 						rhs[l] = 0.0;
 						continue;
 					}
-					else if (j == c.ny)
+					else if (j == c.grid.ny)
 					{
 						rhs[l] = 0.0;
 						continue;
@@ -462,14 +462,14 @@ namespace stream_cpu
 					{
 						if (i == 0)
 							rhs[l] = 0;
-						if (i == c.nx)
+						if (i == c.grid.nx)
 							rhs[l] = 0;
 						continue;
 					}
 					else if (c.xbc == periodic)
 					{
-						//if (i == 0) ll = (c.nx - 1) + c.offset * j;
-						//if (i == c.nx) ll = (1) + c.offset * j;
+						//if (i == 0) ll = (c.grid.nx - 1) + c.grid.offset * j;
+						//if (i == c.grid.nx) ll = (1) + c.grid.offset * j;
 
 						rhs[l] = 0; // inner(ll);
 					}
@@ -482,18 +482,18 @@ namespace stream_cpu
 		auto vF = [&](double* f, double* vx, double* vy, unsigned int l)
 		{
 			double dvx = 0, dvy = 0;;
-			dvx = 0.5 * (f[l + 1] - f[l - 1]) / c.hx * vx[l];
-			dvy = 0.5 * (f[l + c.offset] - f[l - c.offset]) / c.hy * vy[l];
+			dvx = 0.5 * (f[l + 1] - f[l - 1]) / c.grid.hx * vx[l];
+			dvy = 0.5 * (f[l + c.grid.offset] - f[l - c.grid.offset]) / c.grid.hy * vy[l];
 
-			//dvx = vF2(l, vx, f, 1, c.hx);
-			//dvy = vF2(l, vy, f, c.offset, c.hy);
-			return dvx + dvy - (vx[l] * host.density_x + vy[l] * host.density_y);
+			//dvx = vF2(l, vx, f, 1, c.grid.hx);
+			//dvy = vF2(l, vy, f, c.grid.offset, c.grid.hy);
+			return dvx + dvy - (vx[l] * host.physics.density_x + vy[l] * host.physics.density_y);
 		};
 
 		unsigned int l;  //, ll;
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				l = i + c.offset * j;
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				l = i + c.grid.offset * j;
 				if (reset) rhs[l] = 0.0;
 
 				auto inner = [&](unsigned int q)
@@ -502,7 +502,7 @@ namespace stream_cpu
 				};
 
 
-				if (i > 0 && i < c.nx && j > 0 && j < c.ny)
+				if (i > 0 && i < c.grid.nx && j > 0 && j < c.grid.ny)
 				{
 					rhs[l] = inner(l);
 				}
@@ -514,7 +514,7 @@ namespace stream_cpu
 						rhs[l] = 0.0;
 						continue;
 					}
-					else if (j == c.ny)
+					else if (j == c.grid.ny)
 					{
 						rhs[l] = 0.0;
 						continue;
@@ -524,14 +524,14 @@ namespace stream_cpu
 					{
 						if (i == 0)
 							rhs[l] = 0;
-						if (i == c.nx)
+						if (i == c.grid.nx)
 							rhs[l] = 0;
 						continue;
 					}
 					else if (c.xbc == periodic)
 					{
-						//if (i == 0) ll = (c.nx - 1) + c.offset * j;
-						//if (i == c.nx) ll = (1) + c.offset * j;
+						//if (i == 0) ll = (c.grid.nx - 1) + c.grid.offset * j;
+						//if (i == c.grid.nx) ll = (1) + c.grid.offset * j;
 
 						rhs[l] = 0; // inner(ll);
 					}
@@ -544,14 +544,14 @@ namespace stream_cpu
 		auto vF = [&](double* f, double* vx, double* vy, unsigned int l)
 		{
 			double dvx = 0, dvy = 0;
-			dvx = 0.5 * (f[l + 1] - f[l - 1]) / c.hx * vx[l];
-			dvy = 0.5 * (f[l + c.offset] - f[l - c.offset]) / c.hy * vy[l];
+			dvx = 0.5 * (f[l + 1] - f[l - 1]) / c.grid.hx * vx[l];
+			dvy = 0.5 * (f[l + c.grid.offset] - f[l - c.grid.offset]) / c.grid.hy * vy[l];
 			return dvx + dvy;
 		};
 		unsigned int l; // ll;
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				l = i + c.offset * j;
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				l = i + c.grid.offset * j;
 				if (reset) rhs[l] = 0.0;
 
 				auto inner = [&](unsigned int q)
@@ -559,15 +559,15 @@ namespace stream_cpu
 					return omega[l] / tau
 						//+ (-vy[l] * dy1(l, omega) - vx[l] * dx1(l, omega))
 						- vF(omega, vx, vy, l)
-						+ c.grav_y * c.Ra / c.Pr * (dx1(l, T) - c.density_x)
-						- c.grav_x * c.Ra / c.Pr * (dy1(l, T) - c.density_y)
+						+ c.physics.grav_y * c.physics.Ra / c.physics.Pr * (dx1(l, T) - c.physics.density_x)
+						- c.physics.grav_x * c.physics.Ra / c.physics.Pr * (dy1(l, T) - c.physics.density_y)
 
-						+ c.grav_y * c.Ra / c.Pr * c.K * (dx1(l, C) - c.density_x)
-						- c.grav_x * c.Ra / c.Pr * c.K * (dy1(l, C) - c.density_y);
+						+ c.physics.grav_y * c.physics.Ra / c.physics.Pr * c.physics.K * (dx1(l, C) - c.physics.density_x)
+						- c.physics.grav_x * c.physics.Ra / c.physics.Pr * c.physics.K * (dy1(l, C) - c.physics.density_y);
 				};
 
 
-				if (i > 0 && i < c.nx && j > 0 && j < c.ny)
+				if (i > 0 && i < c.grid.nx && j > 0 && j < c.grid.ny)
 				{
 					rhs[l] = inner(l);
 				}
@@ -575,12 +575,12 @@ namespace stream_cpu
 				{
 					if (j == 0)
 					{
-						rhs[l] = -0.5 / (c.hy * c.hy) * (8.0 * ksi[l + c.offset] - ksi[l + c.offset * 2]);
+						rhs[l] = -0.5 / (c.grid.hy * c.grid.hy) * (8.0 * ksi[l + c.grid.offset] - ksi[l + c.grid.offset * 2]);
 						continue;
 					}
-					else if (j == c.ny)
+					else if (j == c.grid.ny)
 					{
-						rhs[l] = -0.5 / (c.hy * c.hy) * (8.0 * ksi[l - c.offset] - ksi[l - c.offset * 2]);
+						rhs[l] = -0.5 / (c.grid.hy * c.grid.hy) * (8.0 * ksi[l - c.grid.offset] - ksi[l - c.grid.offset * 2]);
 						continue;
 					}
 
@@ -588,18 +588,18 @@ namespace stream_cpu
 					{
 						if (i == 0)
 						{
-							rhs[l] = -0.5 / (c.hx * c.hx) * (8.0 * ksi[l + 1] - ksi[l + 2]);
+							rhs[l] = -0.5 / (c.grid.hx * c.grid.hx) * (8.0 * ksi[l + 1] - ksi[l + 2]);
 							continue;
 						}
-						if (i == c.nx) {
-							rhs[l] = -0.5 / (c.hx * c.hx) * (8.0 * ksi[l - 1] - ksi[l - 2]);
+						if (i == c.grid.nx) {
+							rhs[l] = -0.5 / (c.grid.hx * c.grid.hx) * (8.0 * ksi[l - 1] - ksi[l - 2]);
 							continue;
 						}
 					}
 					else if (c.xbc == periodic)
 					{
-						//if (i == 0) ll = (c.nx - 1) + c.offset * j;
-						//if (i == c.nx) ll = (1) + c.offset * j;
+						//if (i == 0) ll = (c.grid.nx - 1) + c.grid.offset * j;
+						//if (i == c.grid.nx) ll = (1) + c.grid.offset * j;
 
 						rhs[l] = 0; // inner(ll);
 					}
@@ -610,9 +610,9 @@ namespace stream_cpu
 	void form_rhs_stream(Configuration& c, double* rhs, double* omega, bool reset = true)
 	{
 		unsigned int l; // ll;
-		for (unsigned int j = 0; j <= c.ny; j++) {
-			for (unsigned int i = 0; i <= c.nx; i++) {
-				l = i + c.offset * j;
+		for (unsigned int j = 0; j <= c.grid.ny; j++) {
+			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+				l = i + c.grid.offset * j;
 				if (reset) rhs[l] = 0.0;
 
 				auto inner = [&](unsigned int q)
@@ -620,7 +620,7 @@ namespace stream_cpu
 					return omega[l];
 				};
 
-				if (i > 0 && i < c.nx && j > 0 && j < c.ny)
+				if (i > 0 && i < c.grid.nx && j > 0 && j < c.grid.ny)
 				{
 					rhs[l] = inner(l);
 				}
@@ -631,7 +631,7 @@ namespace stream_cpu
 						rhs[l] = 0;
 						continue;
 					}
-					else if (j == c.ny)
+					else if (j == c.grid.ny)
 					{
 						rhs[l] = 0;
 						continue;
@@ -644,15 +644,15 @@ namespace stream_cpu
 							rhs[l] = 0;
 							continue;
 						}
-						if (i == c.nx) {
+						if (i == c.grid.nx) {
 							rhs[l] = 0;
 							continue;
 						}
 					}
 					else if (c.xbc == periodic)
 					{
-						//if (i == 0) ll = (c.nx - 1) + c.offset * j;
-						//if (i == c.nx) ll = (1) + c.offset * j;
+						//if (i == 0) ll = (c.grid.nx - 1) + c.grid.offset * j;
+						//if (i == c.grid.nx) ll = (1) + c.grid.offset * j;
 
 						rhs[l] = 0; // inner(ll);
 					}
@@ -668,12 +668,30 @@ namespace stream_cpu
 		unsigned int N;
 		SparseMatrix SMT, SMC, SMO, SMP;
 
-		ImplicitStream(unsigned int N_, Configuration& c) : N(N_)
+		ImplicitStream(unsigned int N_, const Configuration& c) : N(N_)
 		{
-			form_matrix_with_2d_laplace_FD(SMT, c, c.xbc == periodic ? periodic : Neumann, Dirichlet, (1.0 / c.Pr), c.tau);
-			form_matrix_with_2d_laplace_FD(SMC, c, c.xbc == periodic ? periodic : Neumann, Neumann, (1.0 / (c.Le * c.Pr)), c.tau);
-			form_matrix_with_2d_laplace_FD(SMO, c, c.xbc == periodic ? periodic : Dirichlet, Dirichlet, 1.0, c.tau);
-			form_matrix_with_2d_laplace_FD(SMP, c, c.xbc == periodic ? periodic : Dirichlet, Dirichlet, 1.0);
+			form_matrix_with_2d_laplace_FD(SMT, c.grid, c.xbc == periodic ? periodic : Neumann, Dirichlet, (1.0 / c.physics.Pr), c.tau);
+			form_matrix_with_2d_laplace_FD(SMC, c.grid, c.xbc == periodic ? periodic : Neumann, Neumann, (1.0 / (c.physics.Le * c.physics.Pr)), c.tau);
+			form_matrix_with_2d_laplace_FD(SMO, c.grid, c.xbc == periodic ? periodic : Dirichlet, Dirichlet, 1.0, c.tau);
+			form_matrix_with_2d_laplace_FD(SMP, c.grid, c.xbc == periodic ? periodic : Dirichlet, Dirichlet, 1.0);
+		}
+
+		void step(Configuration& c, Arrays& fields)
+		{
+			transform_to_velocity(c, fields.ksi, fields.vx, fields.vy);
+
+			form_rhs_vorticity(c, fields.rhs, fields.T, fields.C, fields.ksi,
+				fields.omega0, fields.vx, fields.vy, true, c.tau);
+			solveJacobi(fields.omega, fields.omega0, fields.rhs, N, SMO);
+
+			form_rhs_temperature(c, fields.rhs, fields.T, fields.vx, fields.vy, true, c.tau);
+			solveJacobi(fields.T, fields.T0, fields.rhs, N, SMT);
+
+			form_rhs_concentration(c, fields.rhs, fields.C, fields.vx, fields.vy, true, c.tau);
+			solveJacobi(fields.C, fields.C0, fields.rhs, N, SMC);
+
+			form_rhs_stream(c, fields.rhs, fields.omega, true);
+			solveJacobi(fields.ksi, fields.ksi0, fields.rhs, N, SMP);
 		}
 	};
 }

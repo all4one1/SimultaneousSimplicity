@@ -1,12 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
-    <ProjectConfiguration Include="Debug|x64">
-      <Configuration>Debug</Configuration>
+    <ProjectConfiguration Include="Debug-CPU|x64">
+      <Configuration>Debug-CPU</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
-    <ProjectConfiguration Include="Release|x64">
-      <Configuration>Release</Configuration>
+    <ProjectConfiguration Include="Release-CPU|x64">
+      <Configuration>Release-CPU</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug-CUDA|x64">
+      <Configuration>Debug-CUDA</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release-CUDA|x64">
+      <Configuration>Release-CUDA</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
   </ItemGroup>
@@ -14,36 +22,49 @@
     <ProjectGuid>{061CB63F-03AE-4571-B3BF-E9652A713A65}</ProjectGuid>
     <RootNamespace>SimultaneousSimplicity</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <Configuration Condition="'$(Configuration)'==''">Debug-CPU</Configuration>
+    <Platform Condition="'$(Platform)'==''">x64</Platform>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug-CPU|x64' Or '$(Configuration)|$(Platform)'=='Debug-CUDA|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
     <CharacterSet>MultiByte</CharacterSet>
     <PlatformToolset>v143</PlatformToolset>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release-CPU|x64' Or '$(Configuration)|$(Platform)'=='Release-CUDA|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>MultiByte</CharacterSet>
     <PlatformToolset>v143</PlatformToolset>
   </PropertyGroup>
+  <PropertyGroup>
+    <EnableCuda>false</EnableCuda>
+    <EnableCuda Condition="'$(Configuration)'=='Debug-CUDA' Or '$(Configuration)'=='Release-CUDA'">true</EnableCuda>
+    <PlatformToolset Condition="'$(EnableCuda)'!='true'">$(DefaultPlatformToolset)</PlatformToolset>
+  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-  <ImportGroup Label="ExtensionSettings">
+  <ImportGroup Label="ExtensionSettings" Condition="'$(EnableCuda)'=='true'">
     <Import Project="$(VCTargetsPath)\BuildCustomizations\CUDA 12.8.props" />
   </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug-CPU|x64' Or '$(Configuration)|$(Platform)'=='Debug-CUDA|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release-CPU|x64' Or '$(Configuration)|$(Platform)'=='Release-CUDA|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug-CPU|x64' Or '$(Configuration)|$(Platform)'=='Debug-CUDA|x64'">
     <LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug-CPU|x64' Or '$(Configuration)|$(Platform)'=='Debug-CUDA|x64'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
@@ -52,71 +73,89 @@
     <Link>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Console</SubSystem>
-      <AdditionalDependencies>cudart_static.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
-    <CudaCompile>
-      <TargetMachinePlatform>64</TargetMachinePlatform>
-    </CudaCompile>
   </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release-CPU|x64' Or '$(Configuration)|$(Platform)'=='Release-CUDA|x64'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <PreprocessorDefinitions>WIN32;WIN64;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <SubSystem>Console</SubSystem>
-      <AdditionalDependencies>cudart_static.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <CudaCompile>
-      <TargetMachinePlatform>64</TargetMachinePlatform>
       <CodeGeneration>compute_61,sm_61</CodeGeneration>
-      <GenerateRelocatableDeviceCode>true</GenerateRelocatableDeviceCode>
     </CudaCompile>
   </ItemDefinitionGroup>
-  <ItemGroup>
+  <ItemDefinitionGroup Condition="'$(EnableCuda)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>SIMPLICITY_USE_CUDA;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <CudaCompile>
+      <Defines>SIMPLICITY_USE_CUDA;%(Defines)</Defines>
+      <TargetMachinePlatform>64</TargetMachinePlatform>
+      <AdditionalOptions>--std=c++17 %(AdditionalOptions)</AdditionalOptions>
+      <!-- Kernels in stream.cu use the device constant defined in cuda_stream_solver.cu. -->
+      <GenerateRelocatableDeviceCode>true</GenerateRelocatableDeviceCode>
+    </CudaCompile>
+    <CudaLink>
+      <PerformDeviceLink>true</PerformDeviceLink>
+    </CudaLink>
+    <Link>
+      <AdditionalDependencies>cudart_static.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(EnableCuda)'=='true'">
     <CudaCompile Include="src\CuPoisson\CudaReduction\CuReduction.cu" />
     <CudaCompile Include="src\kernels\fv_projection.cu" />
     <CudaCompile Include="src\kernels\stream.cu" />
-    <CudaCompile Include="src\main.cpp" />
+    <CudaCompile Include="src\kernels\cuda_stream_solver.cu" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\CuBiCGStab\CuCG.h" />
-    <ClInclude Include="src\CuBiCGStab\src\CuCG.h" />
-    <ClInclude Include="src\CuBiCGStab\src\CudaExtras.h" />
-    <ClInclude Include="src\CuBiCGStab\src\kernels.h" />
-    <ClInclude Include="src\CuBiCGStab\src\ReductionM.h" />
+    <ClInclude Include="src\CPUSolvers\fv_projection\fv_matrix.h" />
+    <ClInclude Include="src\CPUSolvers\diagnostics.h" />
+    <ClInclude Include="src\CPUSolvers\fv_projection\fv_output.h" />
+    <ClInclude Include="src\CPUSolvers\fv_projection\others.h" />
+    <ClInclude Include="src\CPUSolvers\iterative_solvers.h" />
     <ClInclude Include="src\CuPoisson\CudaReduction\CuGraph.h" />
     <ClInclude Include="src\CuPoisson\CudaReduction\CuReduction.h" />
     <ClInclude Include="src\CuPoisson\CuPoisson.h" />
-    <ClInclude Include="src\Extras.h" />
-    <ClInclude Include="src\ExtrasCuda.h" />
-    <ClInclude Include="src\CPUSolvers\cpu_stream.h" />
+    <ClInclude Include="src\common\utilities.h" />
+    <ClInclude Include="src\common\utilities_cuda.h" />
+    <ClInclude Include="src\CPUSolvers\stream\cpu_stream.h" />
     <ClInclude Include="src\FromOuterSparse\SparseMatrix.h" />
-    <ClInclude Include="src\CPUSolvers\cpu_stream_impl.h" />
-    <ClInclude Include="src\globals.h" />
-    <ClInclude Include="src\CPUSolvers\cpu_fv_projection.h" />
-    <ClInclude Include="src\init.h" />
+    <ClInclude Include="src\CPUSolvers\stream\cpu_stream_impl.h" />
+    <ClInclude Include="src\CPUSolvers\stream\output.h" />
+    <ClInclude Include="src\CPUSolvers\fv_projection\fv_types.h" />
+    <ClInclude Include="src\CPUSolvers\fv_projection\fv_cpu_operators.h" />
+    <ClInclude Include="src\CPUSolvers\fv_projection\fv_cpu_projection.h" />
+    <ClInclude Include="src\common\init.h" />
+    <ClInclude Include="src\kernels\cuda_stream_solver.h" />
     <ClInclude Include="src\kernels\deriv.h" />
     <ClInclude Include="src\kernels\fv_projection.h" />
     <ClInclude Include="src\kernels\fv_fluxes.h" />
     <ClInclude Include="src\kernels\projection\Header.h" />
     <ClInclude Include="src\kernels\stream.h" />
-    <ClInclude Include="src\types_project.h" />
+    <ClInclude Include="src\common\types.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\FromOuterSparse\SparseMatrix.cpp" />
     <ClCompile Include="src\FromOuterSparse\SparseMatrix_IO.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="src\kernels\cuda_stream_solver.cu" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <ImportGroup Label="ExtensionTargets">
+  <ImportGroup Label="ExtensionTargets" Condition="'$(EnableCuda)'=='true'">
     <Import Project="$(VCTargetsPath)\BuildCustomizations\CUDA 12.8.targets" />
   </ImportGroup>
 </Project>

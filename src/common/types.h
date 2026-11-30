@@ -1,6 +1,8 @@
 #pragma once
 
-enum discretization { FV = 0, FD = 1 };
+#include <cstddef>
+#include <type_traits>
+
 enum bc_type { closed = 0, periodic = 1, Dirichlet = 2, Neumann = 3, not_boundary = 4 };
 enum domain_config { closed_box, open_tube, periodic_cell };
 enum field_name {
@@ -14,24 +16,43 @@ enum class Side { center, west, east, south, north, front, back };
 enum class Component { x, y, z };
 
 
+
+struct Grid
+{
+	double Lx, Ly, Lz;
+	double hx, hy, hz;
+	double Sx, Sy, Sz, dV;
+	unsigned int nx, ny, nz, dim;
+	unsigned int N, offset, offset2;
+
+	std::size_t bytes() const noexcept
+	{
+		return std::size_t{N} * sizeof(double);
+	}
+};
+
+struct Physics
+{
+	double Ra, Rad, Rav, Re, Pe, Pr, Le;
+	double Sc, Sc2, Sc11, Sc12, Sc21, Sc22;
+	double psi, psi1, psi2, psiS;
+	double Q, K, M, A, Ca, Gr;
+	double grav_x, grav_y, grav_z;
+	double vibr_x, vibr_y, vibr_z;
+	double density_x, density_y, density_z;
+};
+
 struct Configuration
 {
-	double hx, hy, hz, Sx, Sy, Sz, Lx, Ly, Lz, dV;
-	double tau, tau_p;
-	double alpha, beta, gamma;
-	double sinA, cosA, sinB, cosB, sinG, cosG;
-	double vibr_x, vibr_y, vibr_z;
-	double grav_x, grav_y, grav_z;
-	double density_x, density_y, density_z;
-	double Sc, psi, Sc11, Sc12, Sc21, Sc22, psi1, psi2, psiS, Sc2, Q, Ra, Rad, Rav, K, Pr, Le;
-	double Re, Pe, M, A, Ca, Gr;
-	double incr_parameter;
-	unsigned int dim, nx, ny, nz, N, offset, offset2, Nbytes;
-	unsigned int heatflux, full_fields;
+	Grid grid;
+	Physics physics;
+	double tau;
 	bc_type xbc, ybc, zbc;
 	domain_config domain;
-	discretization disc;
 };
+
+static_assert(std::is_trivial<Configuration>::value && std::is_standard_layout<Configuration>::value,
+	"Configuration must support copying to CUDA constant memory.");
 
 struct PhysicalValues
 {
@@ -41,7 +62,6 @@ struct PhysicalValues
 struct StatValues 
 {
 	double ksi_max = 0, ksi_sum = 0, omega_max = 0, omega_sum = 0, C_sum = 0, C_sum_signed = 0;
-	double ksi_incr = 0;
 	double NuTop = 0, NuDown = 0, ShrTop = 0, ShrDown = 0;
 	double Nu = 0, Shr = 0;
 	double Nu2 = 0, Shr2 = 0;
@@ -57,6 +77,7 @@ struct Arrays
 	double* T, * T0, * C, * C0, * C2, * C20, * C3, * C30, * mu, * mu0;
 	double* omega, * omega0, * ksi, * ksi0;
 	double* src_x, * src_y, * src_z;
-	size_t total_bytes, Nbytes, N;
+	size_t total_bytes, Nbytes;
+	size_t N = 0;
 };
 
