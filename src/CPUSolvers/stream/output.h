@@ -141,7 +141,7 @@ namespace stream_cpu
 		void after_step(Configuration& c, Arrays& fields)
 		{
 			if (run.iter == 1
-				|| (run.every_time(c.tau, 1) && run.timeq < 1000)
+				|| (run.every_time(c.tau, 0.1) && run.timeq < 1000)
 				|| (run.every_time(c.tau, 10.0) && run.timeq >= 1000))
 			{
 				collect_statistics(c, run, fields, stat);

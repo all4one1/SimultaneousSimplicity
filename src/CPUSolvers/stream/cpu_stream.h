@@ -457,12 +457,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                         }
@@ -514,12 +514,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                         }
@@ -574,12 +574,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                         }
@@ -631,12 +631,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                T[l] = T0[ll];
+                                T[l] = InnerComputing(ll);
                                 continue;
                             }
                         }
@@ -691,12 +691,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                         }
@@ -748,12 +748,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                         }
@@ -807,12 +807,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                         }
@@ -866,12 +866,12 @@ namespace stream_cpu
                         else if (host.xbc == 1) { // periodic
                             if (i == 0 && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = host.grid.nx - 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                             if (i == host.grid.nx && (j > 0 && j < host.grid.ny)) {
                                 unsigned int ll = 1 + host.grid.offset * j;
-                                C[l] = C0[ll];
+                                C[l] = InnerComputing(ll);
                                 continue;
                             }
                         }

@@ -15,6 +15,7 @@ namespace fv_cpu
         GridView grid;
         Variable T, p, phi, vx, vy; // p — давление, phi — потенциал проекции.
         Variable rhs, rhs_y, rhs_phi; // rhs = b_x, rhs_y = b_y.
+        Variable div_star; // Дивергенция промежуточной скорости в ячейках.
         FaceField face_advection; // Нормальные компоненты для переноса через грани, без множителя площади.
         FaceField flux;
 
@@ -73,6 +74,7 @@ namespace fv_cpu
             rhs = Variable(grid);
             rhs_y = Variable(grid);
             rhs_phi = Variable(grid);
+            div_star = Variable(grid);
 
             face_advection.x_size = flux.x_size = (grid.nx + 1) * grid.ny;
             face_advection.y_size = flux.y_size = grid.nx * (grid.ny + 1);
@@ -85,7 +87,7 @@ namespace fv_cpu
 
         void solve_step_thermal_convection()
         {
-            // 1
+            // 1. Промежуточные скорости и их дивергенция.
             // Оба b строятся по старым полям, до решения Aux * ux = rhs и Auy * uy = rhs_y.
             form_momentum_rhs(vx, rhs, Axis::x);
             form_momentum_rhs(vy, rhs_y, Axis::y);
@@ -93,15 +95,20 @@ namespace fv_cpu
             solver_Gauss_Seidel(vx, rhs, grid.N, Aux);
             solver_Gauss_Seidel(vy, rhs_y, grid.N, Auy);
 
-            // 2
+            form_intermediate_face_velocities();
+            form_div_star();
+
+            // 2. Потенциал проекции.
             form_phi_rhs(rhs_phi);
             solver_Gauss_Seidel(phi, rhs_phi, grid.N, Aphi);
             normalize_phi();
 
-            // 3
-            update_pressure(); // Здесь vx и vy ещё содержат промежуточную скорость.
-            // 4
+            // 3. Коррекция скоростей.
+            correct_face_velocities();
             correct_velocity();
+
+            // 4. Вращательная поправка давления.
+            update_pressure();
         }
 
     private:
@@ -134,15 +141,27 @@ namespace fv_cpu
                     if (direction == Axis::y) b[l] += grid.dV * Ra / Pr * T[l];
                 }
         }
+        void form_div_star()
+        {
+            for (unsigned int j = 0; j < grid.ny; ++j)
+                for (unsigned int i = 0; i < grid.nx; ++i)
+                {
+                    const double flow_x = grid.Sx * (face_advection.x[grid.xface(i + 1, j)]
+                        - face_advection.x[grid.xface(i, j)]);
+                    const double flow_y = grid.Sy * (face_advection.y[grid.yface(i, j + 1)]
+                        - face_advection.y[grid.yface(i, j)]);
+                    div_star[grid.cell(i, j)] = (flow_x + flow_y) / grid.dV;
+                }
+        }
         void form_phi_rhs(Variable& b_phi) const
         {
-            // Aphi = -V * Laplace. vx и vy содержат промежуточную скорость.
+            // Aphi = -V * Laplace.
+            const double rhs_scale = grid.dV / tau;
             for (unsigned int j = 0; j < grid.ny; ++j)
                 for (unsigned int i = 0; i < grid.nx; ++i)
                 {
                     const unsigned int l = grid.cell(i, j);
-
-                    double b = -integrated_divergence(grid, vx, vy, i, j) / tau;
+                    double b = -rhs_scale * div_star[l];
 
                     if (i == 0)
                         b += diffusion_boundary_rhs(phi.west, j, 1.0, 0.5 * grid.hx, grid.Sx);
@@ -169,7 +188,7 @@ namespace fv_cpu
             mean /= grid.N;
             for (unsigned int l = 0; l < grid.N; ++l) phi[l] -= mean;
         }
-        void correct_face_velocities()
+        void form_intermediate_face_velocities()
         {
             const auto boundary_velocity_star = [](const Boundary& velocity_bc, unsigned int boundary_index,
                 double cell_velocity, double opposite_velocity, double cell_spacing)
@@ -180,6 +199,34 @@ namespace fv_cpu
                 return boundary_value(velocity_bc, boundary_index, cell_velocity, 0.5 * cell_spacing);
             };
 
+            for (unsigned int j = 0; j < grid.ny; ++j)
+            {
+                for (unsigned int i = 1; i < grid.nx; ++i)
+                    face_advection.x[grid.xface(i, j)] = interpolate(vx[grid.cell(i - 1, j)], vx[grid.cell(i, j)]);
+
+                const unsigned int west_cell = grid.cell(0, j);
+                const unsigned int east_cell = grid.cell(grid.nx - 1, j);
+                face_advection.x[grid.xface(0, j)] =
+                    boundary_velocity_star(vx.west, j, vx[west_cell], vx[east_cell], grid.hx);
+                face_advection.x[grid.xface(grid.nx, j)] =
+                    boundary_velocity_star(vx.east, j, vx[east_cell], vx[west_cell], grid.hx);
+            }
+
+            for (unsigned int i = 0; i < grid.nx; ++i)
+            {
+                for (unsigned int j = 1; j < grid.ny; ++j)
+                    face_advection.y[grid.yface(i, j)] = interpolate(vy[grid.cell(i, j - 1)], vy[grid.cell(i, j)]);
+
+                const unsigned int south_cell = grid.cell(i, 0);
+                const unsigned int north_cell = grid.cell(i, grid.ny - 1);
+                face_advection.y[grid.yface(i, 0)] =
+                    boundary_velocity_star(vy.south, i, vy[south_cell], vy[north_cell], grid.hy);
+                face_advection.y[grid.yface(i, grid.ny)] =
+                    boundary_velocity_star(vy.north, i, vy[north_cell], vy[south_cell], grid.hy);
+            }
+        }
+        void correct_face_velocities()
+        {
             const auto outward_phi_gradient = [](const Boundary& phi_bc, unsigned int boundary_index,
                 double cell_phi, double opposite_phi, double cell_spacing)
             {
@@ -200,20 +247,17 @@ namespace fv_cpu
                 {
                     const unsigned int left_cell = grid.cell(i - 1, j);
                     const unsigned int right_cell = grid.cell(i, j);
-                    const double vx_star = interpolate(vx[left_cell], vx[right_cell]);
                     const double dphi_dx = gradient(phi[left_cell], phi[right_cell], grid.hx);
-                    face_advection.x[grid.xface(i, j)] = vx_star - tau * dphi_dx;
+                    face_advection.x[grid.xface(i, j)] -= tau * dphi_dx;
                 }
 
                 const unsigned int west_cell = grid.cell(0, j);
                 const unsigned int east_cell = grid.cell(grid.nx - 1, j);
                 // На западной границе внешняя нормаль направлена против +x.
-                face_advection.x[grid.xface(0, j)] =
-                    boundary_velocity_star(vx.west, j, vx[west_cell], vx[east_cell], grid.hx)
-                    + tau * outward_phi_gradient(phi.west, j, phi[west_cell], phi[east_cell], grid.hx);
-                face_advection.x[grid.xface(grid.nx, j)] =
-                    boundary_velocity_star(vx.east, j, vx[east_cell], vx[west_cell], grid.hx)
-                    - tau * outward_phi_gradient(phi.east, j, phi[east_cell], phi[west_cell], grid.hx);
+                face_advection.x[grid.xface(0, j)] +=
+                    tau * outward_phi_gradient(phi.west, j, phi[west_cell], phi[east_cell], grid.hx);
+                face_advection.x[grid.xface(grid.nx, j)] -=
+                    tau * outward_phi_gradient(phi.east, j, phi[east_cell], phi[west_cell], grid.hx);
             }
 
             // Горизонтальные грани. Скорости направлены вдоль +y.
@@ -223,27 +267,21 @@ namespace fv_cpu
                 {
                     const unsigned int bottom_cell = grid.cell(i, j - 1);
                     const unsigned int top_cell = grid.cell(i, j);
-                    const double vy_star = interpolate(vy[bottom_cell], vy[top_cell]);
                     const double dphi_dy = gradient(phi[bottom_cell], phi[top_cell], grid.hy);
-                    face_advection.y[grid.yface(i, j)] = vy_star - tau * dphi_dy;
+                    face_advection.y[grid.yface(i, j)] -= tau * dphi_dy;
                 }
 
                 const unsigned int south_cell = grid.cell(i, 0);
                 const unsigned int north_cell = grid.cell(i, grid.ny - 1);
                 // На южной границе внешняя нормаль направлена против +y.
-                face_advection.y[grid.yface(i, 0)] =
-                    boundary_velocity_star(vy.south, i, vy[south_cell], vy[north_cell], grid.hy)
-                    + tau * outward_phi_gradient(phi.south, i, phi[south_cell], phi[north_cell], grid.hy);
-                face_advection.y[grid.yface(i, grid.ny)] =
-                    boundary_velocity_star(vy.north, i, vy[north_cell], vy[south_cell], grid.hy)
-                    - tau * outward_phi_gradient(phi.north, i, phi[north_cell], phi[south_cell], grid.hy);
+                face_advection.y[grid.yface(i, 0)] +=
+                    tau * outward_phi_gradient(phi.south, i, phi[south_cell], phi[north_cell], grid.hy);
+                face_advection.y[grid.yface(i, grid.ny)] -=
+                    tau * outward_phi_gradient(phi.north, i, phi[north_cell], phi[south_cell], grid.hy);
             }
         }
         void correct_velocity()
         {
-            // Гранные скорости для следующего шага конвекции строятся из vx*, vy*.
-            correct_face_velocities();
-
             const double scale = tau / grid.dV;
             for (unsigned int j = 0; j < grid.ny; ++j)
                 for (unsigned int i = 0; i < grid.nx; ++i)
@@ -255,13 +293,9 @@ namespace fv_cpu
         }
         void update_pressure()
         {
-            const double scale = 1.0 / (Re * grid.dV);
-            for (unsigned int j = 0; j < grid.ny; ++j)
-                for (unsigned int i = 0; i < grid.nx; ++i)
-                {
-                    const unsigned int l = grid.cell(i, j);
-                    p[l] += phi[l] - scale * integrated_divergence(grid, vx, vy, i, j);
-                }
+            const double inv_Re = 1.0 / Re;
+            for (unsigned int l = 0; l < grid.N; ++l)
+                p[l] += phi[l] - inv_Re * div_star[l];
         }
     };
 

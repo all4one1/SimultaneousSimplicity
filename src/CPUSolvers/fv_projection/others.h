@@ -9,19 +9,19 @@ namespace fv_cpu
     // d(phi)/dt + div(u * phi) = gamma * laplace(phi) + source.
     // gamma и source пока постоянные. Схема явная: dt выбирается по устойчивости.
     // phi и phi_new — разные буферы на одной сетке; ГУ читаются только из phi.
-    inline void step_scalar(const GridView& g, const Variable& phi, Variable& phi_new,
-        const FaceField& face_advection, FaceField& flux, double gamma, double dt,
-        double source = 0.0)
-    {
-        compute_fluxes(g, phi, face_advection, gamma, flux);
+    //inline void step_scalar(const GridView& g, const Variable& phi, Variable& phi_new,
+    //    const FaceField& face_advection, FaceField& flux, double gamma, double dt,
+    //    double source = 0.0)
+    //{
+    //    compute_fluxes(g, phi, face_advection, gamma, flux);
 
-        for (unsigned int j = 0; j < g.ny; ++j)
-            for (unsigned int i = 0; i < g.nx; ++i)
-            {
-                unsigned int l = g.cell(i, j);
-                phi_new[l] = phi[l] + dt * (source - divergence(g, flux, i, j));
-            }
-    }
+    //    for (unsigned int j = 0; j < g.ny; ++j)
+    //        for (unsigned int i = 0; i < g.nx; ++i)
+    //        {
+    //            unsigned int l = g.cell(i, j);
+    //            phi_new[l] = phi[l] + dt * (source - divergence(g, flux, i, j));
+    //        }
+    //}
 
     /* Пример: диффузия температуры, неподвижная жидкость.
         const unsigned int nx = 32, ny = 32;
