@@ -505,12 +505,12 @@ namespace fv2
 		all << "x, y, " + head << endl;
 		//all << name << endl;
 		//all << setprecision(16) << fixed;
-		for (unsigned int j = 0; j < c.grid.ny + c.q; j++) {
-			for (unsigned int i = 0; i < c.grid.nx + c.q; i++) {
+		for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+			for (unsigned int i = 0; i < c.grid.nx_points; i++) {
 				unsigned int l = i + c.grid.offset * j;
 
-				double x = x_coord(c, i);
-				double y = y_coord(c, j);
+				double x = c.grid.x(i);
+				double y = c.grid.y(j);
 
 				all << x << " " << y << " ";
 				for (auto& it : v)
@@ -522,10 +522,10 @@ namespace fv2
 		}
 
 		
-		for (unsigned int j = 0; j < c.grid.ny + c.q; j++)
+		for (unsigned int j = 0; j < c.grid.ny_points; j++)
 		{
 			double x = 0;
-			double y = y_coord(c, j);
+			double y = c.grid.y(j);
 			all << x << " " << y << " ";
 			for (auto& it : v)
 				if (it.wall[west].type == MathBoundary::array_value)
@@ -533,10 +533,10 @@ namespace fv2
 			all << endl;
 		}
 			
-		for (unsigned int j = 0; j < c.grid.ny + c.q; j++)
+		for (unsigned int j = 0; j < c.grid.ny_points; j++)
 		{
 			double x = c.grid.Lx;
-			double y = y_coord(c, j);
+			double y = c.grid.y(j);
 			all << x << " " << y << " ";
 
 			for (auto& it : v)
@@ -545,9 +545,9 @@ namespace fv2
 			all << endl;
 		}
 		
-		for (unsigned int i = 0; i < c.grid.nx + c.q; i++)
+		for (unsigned int i = 0; i < c.grid.nx_points; i++)
 		{
-			double x = x_coord(c, i);
+			double x = c.grid.x(i);
 			double y = 0;
 			all << x << " " << y << " ";
 
@@ -556,9 +556,9 @@ namespace fv2
 					all << it.wall[south](i) << " ";
 			all << endl;
 		}
-		for (unsigned int i = 0; i < c.grid.nx + c.q; i++)
+		for (unsigned int i = 0; i < c.grid.nx_points; i++)
 		{
-			double x = x_coord(c, i);
+			double x = c.grid.x(i);
 			double y = c.grid.Ly;
 			all << x << " " << y << " ";
 

@@ -3,10 +3,13 @@
 #include <cmath>
 #include <fstream>
 #include <string>
+#include <system_error>
 #include "utilities.h"
 #include "types.h"
 
-inline Grid make_fd_grid(double Lx, double Ly, double Lz, unsigned int nx, unsigned int ny, unsigned int nz)
+// q is 1 for FD nodes and 0 for FV cell centers.
+inline Grid make_grid(double Lx, double Ly, double Lz, unsigned int nx, unsigned int ny, unsigned int nz,
+	unsigned int q)
 {
 	Grid grid{};
 	grid.Lx = Lx;
@@ -18,6 +21,9 @@ inline Grid make_fd_grid(double Lx, double Ly, double Lz, unsigned int nx, unsig
 	grid.hx = nx > 0 ? Lx / nx : 0.0;
 	grid.hy = ny > 0 ? Ly / ny : 0.0;
 	grid.hz = nz > 0 ? Lz / nz : 0.0;
+	grid.nx_points = nx + q;
+	grid.ny_points = ny > 0 ? ny + q : 1;
+	grid.offset = grid.nx_points;
 
 	if (nz > 0)
 	{
@@ -26,9 +32,8 @@ inline Grid make_fd_grid(double Lx, double Ly, double Lz, unsigned int nx, unsig
 		grid.Sy = grid.hx * grid.hz;
 		grid.Sz = grid.hx * grid.hy;
 		grid.dV = grid.hx * grid.hy * grid.hz;
-		grid.offset = nx + 1;
-		grid.offset2 = grid.offset * (ny + 1);
-		grid.N = grid.offset2 * (nz + 1);
+		grid.offset2 = grid.nx_points * grid.ny_points;
+		grid.N = grid.offset2 * (nz + q);
 	}
 	else if (ny > 0)
 	{
@@ -36,15 +41,14 @@ inline Grid make_fd_grid(double Lx, double Ly, double Lz, unsigned int nx, unsig
 		grid.Sx = grid.hy;
 		grid.Sy = grid.hx;
 		grid.dV = grid.hx * grid.hy;
-		grid.offset = nx + 1;
-		grid.N = grid.offset * (ny + 1);
+		grid.N = grid.nx_points * grid.ny_points;
 	}
 	else if (nx > 0)
 	{
 		grid.dim = 1;
 		grid.Sx = 1.0;
 		grid.dV = grid.hx;
-		grid.N = nx + 1;
+		grid.N = grid.nx_points;
 	}
 	return grid;
 }
@@ -66,7 +70,9 @@ void init_parameters(Configuration& c, RUN_STATE& run, const std::string& file_n
 {
 	ReadingFile par(file_name);
 	par.reading<int>(run.read_recovery, "continue", 0); // 0 - full start, 1 - full continue, 2 - read fields, state is clear
-	par.reading<int>(run.compute_mode, "cpu", 1);
+	int cpu = static_cast<int>(run.compute_mode);
+	par.reading<int>(cpu, "cpu", static_cast<int>(SolverMode::ExplicitStream));
+	run.compute_mode = static_cast<SolverMode>(cpu);
 	par.reading<double>(run.timeq_limit, "time_limit", 20000);
 	par.reading<double>(run.timeq_minimal, "time_minimal", 0);
 	par.reading<int>(run.call_max, "call_max", 100);
@@ -85,10 +91,10 @@ void init_parameters(Configuration& c, RUN_STATE& run, const std::string& file_n
 	par.reading<double>(grid.Lx, "Lx", 1.0);
 	par.reading<unsigned int>(grid.nx, "nx", 20);
 	par.reading<unsigned int>(grid.ny, "ny", 20);
-	grid = make_fd_grid(grid.Lx, grid.Ly, grid.Lz,
+	grid = make_grid(grid.Lx, grid.Ly, grid.Lz,
 		static_cast<unsigned int>(grid.Lx) * grid.nx,
 		static_cast<unsigned int>(grid.Ly) * grid.ny,
-		static_cast<unsigned int>(grid.Ly) * grid.nz);
+		static_cast<unsigned int>(grid.Ly) * grid.nz, /*q=*/1);
 
 	auto& physics = c.physics;
 	par.reading<double>(physics.Ra, "Ra", 5000);
@@ -117,27 +123,27 @@ void init_fields(const Configuration& c, Arrays& h)
 	const auto& physics = c.physics;
 	double PI = acos(-1);
 	//for (unsigned int k = 0; k <= grid.nz; k++) {
-		for (unsigned int j = 0; j <= grid.ny; j++) {
-			for (unsigned int i = 0; i <= grid.nx; i++)
+		for (unsigned int j = 0; j < grid.ny_points; j++) {
+			for (unsigned int i = 0; i < grid.nx_points; i++)
 			{
-				unsigned int q = i + grid.offset * j;
-				double y = grid.hy * j;
-				double x = grid.hx * i;
-				h.ksi[q] = h.ksi0[q] = 0;
-				h.omega[q] = h.omega0[q] = 0;
-				//h.C[q] = h.C0[q] = y - 1;
-				//h.T[q] = h.T0[q] = y - 1;
+				unsigned int l = i + grid.offset * j;
+				double y = grid.y(j);
+				double x = grid.x(i);
+				h.ksi[l] = h.ksi0[l] = 0;
+				h.omega[l] = h.omega0[l] = 0;
+				//h.C[l] = h.C0[l] = y - 1;
+				//h.T[l] = h.T0[l] = y - 1;
 
-				//if (y > 0.5) h.C[q] += 0.5;
-				//else h.C[q] += -0.5;
-				//h.ksi[q] = (1e-6) * sin(2 * PI * x / grid.Lx) * sin(PI * y);
-				//h.C0[q] = h.C[q] = (1-y)  + (1e-6) * sin(2 * PI * x / grid.Lx) * (1.0 - y);
+				//if (y > 0.5) h.C[l] += 0.5;
+				//else h.C[l] += -0.5;
+				//h.ksi[l] = (1e-6) * sin(2 * PI * x / grid.Lx) * sin(PI * y);
+				//h.C0[l] = h.C[l] = (1-y)  + (1e-6) * sin(2 * PI * x / grid.Lx) * (1.0 - y);
 
-				//h.C[q] = h.C0[q] = (1 - y) * physics.psi;
-				//h.T[q] = h.T0[q] = 1 - y;
-				h.T0[q] = h.T[q] = (1e-5) * sin(2 * PI * x / grid.Lx) * (1 - y);
-				h.C0[q] = h.C[q] = (1e-5) * sin(2 * PI * x / grid.Lx) * (1 - y) * physics.psi;
-				h.C20[q] = h.C2[q] = (1e-5) * sin(2 * PI * x / grid.Lx) * (1 - y) * physics.psi2;
+				//h.C[l] = h.C0[l] = (1 - y) * physics.psi;
+				//h.T[l] = h.T0[l] = 1 - y;
+				h.T0[l] = h.T[l] = (1e-5) * sin(2 * PI * x / grid.Lx) * (1 - y);
+				h.C0[l] = h.C[l] = (1e-5) * sin(2 * PI * x / grid.Lx) * (1 - y) * physics.psi;
+				h.C20[l] = h.C2[l] = (1e-5) * sin(2 * PI * x / grid.Lx) * (1 - y) * physics.psi2;
 			}
 		}
 	//}
@@ -152,7 +158,7 @@ void init_run(Backup& backup, RUN_STATE& run, Configuration& c, Arrays& h,
 		run.read_recovery = 0;
 		init_fields(c, h);
 	}
-	else if (run.compute_mode > 0)
+	else if (run.compute_mode != SolverMode::CudaStream)
 	{
 		for (unsigned int l = 0; l < c.grid.N; ++l)
 		{
@@ -165,7 +171,19 @@ void init_run(Backup& backup, RUN_STATE& run, Configuration& c, Arrays& h,
 	}
 
 	const auto open_type = run.read_recovery == 1 ? std::ofstream::app : std::ofstream::out;
-	w_final.open("w_final.dat", open_type);
-	w_temporal.open("w_temporal.dat", open_type);
+	const auto open_log = [open_type](std::ofstream& stream, const char* name)
+	{
+		const auto path = _path("output") + name;
+		// Keep the existing history when resuming a run created with the old log paths.
+		if (open_type == std::ofstream::app && !CopyFileA(name, path.c_str(), TRUE))
+		{
+			const auto error = GetLastError();
+			if (error != ERROR_FILE_NOT_FOUND && error != ERROR_FILE_EXISTS)
+				throw std::system_error(static_cast<int>(error), std::system_category(), "Copying " + std::string(name) + " to " + path);
+		}
+		stream.open(path, open_type);
+	};
+	open_log(w_final, "w_final.dat");
+	open_log(w_temporal, "w_temporal.dat");
 	if (run.read_recovery == 0 || run.read_recovery == 2) deleteFilesInDirectory(L"output/fields");
 }

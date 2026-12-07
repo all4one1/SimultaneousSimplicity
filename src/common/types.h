@@ -15,6 +15,13 @@ enum class MathBoundary { Dirichlet, Neumann, periodic, not_boundary, array_valu
 enum class Side { center, west, east, south, north, front, back };
 enum class Component { x, y, z };
 
+enum class SolverMode
+{
+	CudaStream = 0,
+	ExplicitStream = 1,
+	ImplicitStream = 2,
+	FvProjection = 3
+};
 
 
 struct Grid
@@ -23,7 +30,18 @@ struct Grid
 	double hx, hy, hz;
 	double Sx, Sy, Sz, dV;
 	unsigned int nx, ny, nz, dim;
+	unsigned int nx_points, ny_points;
 	unsigned int N, offset, offset2;
+
+	double x(unsigned int i) const noexcept
+	{
+		return (i + (nx_points == nx ? 0.5 : 0.0)) * hx;
+	}
+
+	double y(unsigned int j) const noexcept
+	{
+		return (j + (ny_points == ny ? 0.5 : 0.0)) * hy;
+	}
 
 	std::size_t bytes() const noexcept
 	{

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -23,7 +24,7 @@ namespace stream_cpu
 		Nu_y_for_fixed_flux2(c, fields.buffer, fields.vy, c.physics.Pr, stat.Nu2);
 		Nu_y_for_fixed_flux2(c, fields.buffer2, fields.vy, c.physics.Sc, stat.Shr2);
 
-		stat.n_vortex = vortex_count(c.grid.ny / 2, c, fields.ksi);
+		stat.n_vortex = vortex_count((c.grid.ny_points - 1) / 2, c, fields.ksi);
 		stat.ksi_max = absmax(fields.ksi, c.grid.N);
 		stat.ksi_sum = sum_abs(fields.ksi, c.grid.N);
 		stat.omega_sum = sum_abs(fields.omega, c.grid.N);
@@ -35,19 +36,23 @@ namespace stream_cpu
 		const Checker& check_ksi, const Checker& check_omega, const Checker& check_ksi_max,
 		const Checker& check_Vmax, const Checker& check_Ek)
 	{
-		const auto middle_x = c.grid.nx / 2;
-		const auto top_index = middle_x + c.grid.offset * c.grid.ny;
-		const auto sample_index = 10 + c.grid.offset * 10;
+		const auto& grid = c.grid;
+		const auto last_x = grid.nx_points - 1;
+		const auto last_y = grid.ny_points - 1;
+		const auto middle_x = last_x / 2;
+		const auto top_index = middle_x + grid.offset * last_y;
+		const auto sample_index = (std::min)(10u, last_x) + grid.offset * (std::min)(10u, last_y);
+		const auto temperature_index = (std::min)(5u, last_x) + grid.offset * (std::min)(5u, last_y);
 		const double dC = fields.buffer2[top_index] - fields.buffer2[middle_x];
 		// The old INDEX macro expanded the first dC1 index to top_index - 1.
-		const double dC1 = fields.buffer2[top_index - 1] - fields.buffer2[middle_x + c.grid.offset];
+		const double dC1 = fields.buffer2[top_index - 1] - fields.buffer2[middle_x + grid.offset];
 
 		//if (run.every_time(c.tau, 0.1))
 		{
 			std::cout << std::endl << "Ra = " << c.physics.Ra << ", t= " << run.timeq << ", " << run.iter << std::endl;
 			std::cout << "ksi= " << stat.ksi_max << ", Vmax= " << stat.Vmax << ", dC= " << dC
 				<< ", Pe = " << stat.Pe << ", Csum = " << stat.C_sum_signed
-				<< ", T_fix = " << fields.T[5 + c.grid.offset * 5] << std::endl;
+				<< ", T_fix = " << fields.T[temperature_index] << std::endl;
 			if (!run.note.empty()) std::cout << "note: " << run.note << std::endl;
 		}
 
@@ -85,7 +90,7 @@ namespace stream_cpu
 
 			if (run.every_time(c.tau, 1))
 			{
-				write_x_line(c.grid.ny / 2, _path("output/lines"), name, c, snapshot,
+				write_x_line(last_y / 2, _path("output/lines"), name, c, snapshot,
 					"ksi, omega, T, C, Tfull, Cfull, vx, vy");
 			}
 		}

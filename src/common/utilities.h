@@ -31,7 +31,8 @@ using std::endl;
 struct RUN_STATE
 {
 	std::atomic<int> stop_signal { 0 };
-	int read_recovery = 0, compute_mode = 0;
+	int read_recovery = 0;
+	SolverMode compute_mode = SolverMode::CudaStream;
 	int call_i = 0, call_max = 1000, full_reset = 0;
 	double incr_parameter = 0.0;
 	unsigned int heatflux = 0, full_fields = 0;
@@ -483,10 +484,10 @@ void write_fields2d(std::string folder, std::string name, Configuration& c, std:
 	all << "x, y, " + head << endl;
 	
 	//all << setprecision(16) << fixed;
-	for (unsigned int j = 0; j <= c.grid.ny; j++) {
-		for (unsigned int i = 0; i <= c.grid.nx; i++) {
+	for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+		for (unsigned int i = 0; i < c.grid.nx_points; i++) {
 			unsigned int l = i + c.grid.offset * j;
-			all << i * c.grid.hx << " " << j * c.grid.hy << " ";
+			all << c.grid.x(i) << " " << c.grid.y(j) << " ";
 			for (auto& it : v)
 			{
 				all << it[l] << " ";
@@ -503,10 +504,10 @@ void write_x_line(unsigned int j, std::string folder, std::string name, Configur
 	std::ofstream w(str.c_str());
 
 	w << "x, " + head << endl;
-	for (unsigned int i = 0; i <= c.grid.nx; i++)
+	for (unsigned int i = 0; i < c.grid.nx_points; i++)
 	{
 		unsigned int l = i + c.grid.offset * j;
-		w << i * c.grid.hx << " ";
+		w << c.grid.x(i) << " ";
 		for (auto& it : v)
 		{
 			w << it[l] << " ";
@@ -520,7 +521,7 @@ unsigned int vortex_count(unsigned int j,  Configuration& c, double *ksi)
 {
 	unsigned int count = 0;
 
-	for (unsigned int i = 1; i <= c.grid.nx - 1; i++)
+	for (unsigned int i = 1; i + 1 < c.grid.nx_points; i++)
 	{
 		unsigned int l2 = i + c.grid.offset * j;
 		unsigned int l1 = (i - 1) + c.grid.offset * j;
@@ -695,8 +696,8 @@ void velocity_stats(Configuration &c, double *vx, double *vy, StatValues &stat) 
 	stat.Ek = stat.Vmax = stat.Vx = stat.Vy = 0.0;
 
 	unsigned int l = 0;
-	for (unsigned int j = 0; j <= c.grid.ny; j++) {
-		for (unsigned int i = 0; i <= c.grid.nx; i++) {
+	for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+		for (unsigned int i = 0; i < c.grid.nx_points; i++) {
 			l = i + c.grid.offset * j;
 			VX = abs(vx[l]);
 			VY = abs(vy[l]);
@@ -719,12 +720,12 @@ void velocity_stats(Configuration &c, double *vx, double *vy, StatValues &stat) 
 
 void make_full(const Configuration& c, double* full, const double* add, unsigned int full_fields)
 {
-	for (unsigned int j = 0; j <= c.grid.ny; j++) {
-		for (unsigned int i = 0; i <= c.grid.nx; i++)
+	for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+		for (unsigned int i = 0; i < c.grid.nx_points; i++)
 		{
 			int l = i + c.grid.offset * j;
-			double x = i * c.grid.hx;
-			double y = j * c.grid.hy;
+			double x = c.grid.x(i);
+			double y = c.grid.y(j);
 
 			full[l] = add[l];
 			if (full_fields == 0)
@@ -819,9 +820,9 @@ double max_difference(Configuration& c, double* f) {
 	unsigned int top, bot;
 
 	//double s_top = 0, s_bottom = 0;
-	for (unsigned int i = 0; i <= c.grid.nx; i++)
+	for (unsigned int i = 0; i < c.grid.nx_points; i++)
 	{
-		top = i + c.grid.offset * (c.grid.ny);
+		top = i + c.grid.offset * (c.grid.ny_points - 1);
 		bot = i;
 
 		double d = abs(f[top] - f[bot]);
@@ -854,10 +855,10 @@ struct Backup
 		write << "x, y, " + head << endl;
 		write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.physics.Ra << endl;
 		write << std::setprecision(10) << std::fixed;
-		for (unsigned int j = 0; j <= c.grid.ny; j++) {
-			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+		for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+			for (unsigned int i = 0; i < c.grid.nx_points; i++) {
 				unsigned int l = i + c.grid.offset * j;
-				write << i * c.grid.hx << " " << j * c.grid.hy << " ";
+				write << c.grid.x(i) << " " << c.grid.y(j) << " ";
 				for (auto& it : v)
 				{
 					write << it[l] << " ";
@@ -872,10 +873,10 @@ struct Backup
 			write << "x, y, " + head << endl;
 			write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.physics.Ra << endl;
 			write << std::setprecision(10) << std::fixed;
-			for (unsigned int j = 0; j <= c.grid.ny; j++) {
-				for (unsigned int i = 0; i <= c.grid.nx; i++) {
+			for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+				for (unsigned int i = 0; i < c.grid.nx_points; i++) {
 					unsigned int l = i + c.grid.offset * j;
-					write << i * c.grid.hx << " " << j * c.grid.hy << " ";
+					write << c.grid.x(i) << " " << c.grid.y(j) << " ";
 					for (auto& it : v)
 					{
 						write << it[l] << " ";
@@ -917,8 +918,8 @@ struct Backup
 			ss >> substr; c.physics.Ra = atof(substr.c_str());
 		}
 
-		for (unsigned int j = 0; j <= c.grid.ny; j++) {
-			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+		for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+			for (unsigned int i = 0; i < c.grid.nx_points; i++) {
 				unsigned int l = i + c.grid.offset * j;
 
 				ss.str(""); 
@@ -950,8 +951,8 @@ struct Backup
 		for (unsigned int q = 0; q < skip_lines; q++)
 			getline(read, str);
 
-		for (unsigned int j = 0; j <= c.grid.ny; j++) {
-			for (unsigned int i = 0; i <= c.grid.nx; i++) {
+		for (unsigned int j = 0; j < c.grid.ny_points; j++) {
+			for (unsigned int i = 0; i < c.grid.nx_points; i++) {
 				unsigned int l = i + c.grid.offset * j;
 
 				ss.str("");

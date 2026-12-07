@@ -15,7 +15,7 @@ Configuration host{};
 #include "CPUSolvers/stream/cpu_stream.h"
 #include "CPUSolvers/stream/cpu_stream_impl.h"
 #include "CPUSolvers/stream/output.h"
-#include "CPUSolvers/fv_projection/fv_cpu_projection.h"
+#include "CPUSolvers/fv_projection/fv_output.h"
 
 
 
@@ -58,6 +58,7 @@ reset:
 
 
 	stream_cpu::RunOutput output(w_final, w_temporal, backup, ftimer, stat, run);
+	fv_cpu::RunOutput fv_output(w_final, w_temporal, ftimer, run);
 
 
 
@@ -74,17 +75,13 @@ reset:
 
 
 		ftimer.start("calc");
-		{
-			if (run.compute_mode == 1)
-				explicit_stream.step(hostptr);
-			else if (run.compute_mode == 2)
-				implicit_stream.step(host, hostptr);
-		}
-		ftimer.end("calc");
-
+		
+		if (run.compute_mode == SolverMode::ExplicitStream)	explicit_stream.step(hostptr);
+		if (run.compute_mode == SolverMode::ImplicitStream)	implicit_stream.step(host, hostptr);
+		
 		output.after_step(host, hostptr);
 
-
+		ftimer.end("calc");
 		if (run.stop_signal == 1)
 		{
 			run.reset();
