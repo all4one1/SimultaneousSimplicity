@@ -20,13 +20,12 @@ enum class SolverMode
 	CudaStream = 0,
 	ExplicitStream = 1,
 	ImplicitStream = 2,
-	FvProjection = 3,
-	FvHeat = 4
+	FvProjection = 3
 };
 
 inline bool is_fv(SolverMode mode)
 {
-	return mode == SolverMode::FvProjection || mode == SolverMode::FvHeat;
+	return mode == SolverMode::FvProjection;
 }
 
 

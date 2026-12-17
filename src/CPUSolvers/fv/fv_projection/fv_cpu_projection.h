@@ -94,7 +94,7 @@ namespace fv_cpu
         }
 
         // Компоненты внешней силы на единицу массы в центрах ячеек. nullptr означает ноль.
-        void step(const double* force_x = nullptr, const double* force_y = nullptr)
+        void step_balanced(const double* force_x = nullptr, const double* force_y = nullptr)
         {
             // 1. Промежуточные скорости.
             form_balanced_momentum_rhs(force_x, force_y);
@@ -116,7 +116,7 @@ namespace fv_cpu
             correct_velocity();
         }
 
-        void step_original(const double* force_x = nullptr, const double* force_y = nullptr)
+        void step_basic(const double* force_x = nullptr, const double* force_y = nullptr)
         {
             // 1. Промежуточные скорости и их дивергенция.
             // Оба b строятся по старым полям, до решения Aux * ux = rhs и Auy * uy = rhs_y.

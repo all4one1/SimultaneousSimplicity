@@ -52,8 +52,7 @@ namespace fv_cpu
             {
                 return std::abs(value - last) <= 1e-5 * std::abs(last);
             };
-            const bool flow_steady = run.compute_mode == SolverMode::FvHeat
-                || (steady(stat.Vmax, previous.Vmax) && steady(stat.Ek, previous.Ek));
+            const bool flow_steady = steady(stat.Vmax, previous.Vmax) && steady(stat.Ek, previous.Ek);
             const bool heat_steady = steady(stat.NuDown, previous.NuDown) && steady(stat.NuTop, previous.NuTop);
             steady_count = run.iter > 1 && flow_steady && heat_steady ? steady_count + 1 : 0;
             previous = stat;

@@ -55,7 +55,7 @@ int main(int argc, char** argv)
 	std::ofstream w_final, w_temporal;
 	init_run(backup, run, host, hostptr, w_final, w_temporal);
 
-	stream_cpu::ExplicitStream explicit_stream;
+	
 
 
 reset:
@@ -84,17 +84,16 @@ reset:
 		
 		if (run.compute_mode == SolverMode::ExplicitStream)
 		{
+			static stream_cpu::ExplicitStream explicit_stream; 
 			explicit_stream.step(hostptr);
 			output.after_step(host, hostptr);
 		}
-
 		if (run.compute_mode == SolverMode::ImplicitStream)
 		{
 			static stream_cpu::ImplicitStream implicit_stream(N, host);
 			implicit_stream.step(host, hostptr);
 			output.after_step(host, hostptr);
 		}
-
 		if (run.compute_mode == SolverMode::FvProjection)
 		{
 			static fv_cpu::SolverImplicitProjection fv_solver(host, hostptr);
@@ -107,15 +106,8 @@ reset:
 			for (unsigned int l = 0; l < N; ++l)
 				force_y[l] = host.physics.Ra / host.physics.Pr * heat.T[l];
 
-			fv_solver.step(nullptr, force_y);
+			fv_solver.step_balanced(nullptr, force_y);
 			heat.step(&fv_solver.face_advection);
-			fv_output.after_step(host, hostptr);
-		}
-
-		if (run.compute_mode == SolverMode::FvHeat)
-		{
-			static fv_cpu::SolverImplicitHeat heat(host, hostptr);
-			heat.step();
 			fv_output.after_step(host, hostptr);
 		}
 
