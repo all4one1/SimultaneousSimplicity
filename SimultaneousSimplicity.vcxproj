@@ -120,10 +120,11 @@
     <CudaCompile Include="src\kernels\cuda_stream_solver.cu" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_matrix.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_heat\fv_heat.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_matrix.h" />
     <ClInclude Include="src\CPUSolvers\diagnostics.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_output.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\others.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_output.h" />
+    <ClInclude Include="src\CPUSolvers\fv\others.h" />
     <ClInclude Include="src\CPUSolvers\iterative_solvers.h" />
     <ClInclude Include="src\CuPoisson\CudaReduction\CuGraph.h" />
     <ClInclude Include="src\CuPoisson\CudaReduction\CuReduction.h" />
@@ -134,9 +135,9 @@
     <ClInclude Include="src\FromOuterSparse\SparseMatrix.h" />
     <ClInclude Include="src\CPUSolvers\stream\cpu_stream_impl.h" />
     <ClInclude Include="src\CPUSolvers\stream\output.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_types.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_cpu_operators.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_cpu_projection.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_types.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_cpu_operators.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_cpu_projection.h" />
     <ClInclude Include="src\common\init.h" />
     <ClInclude Include="src\kernels\cuda_stream_solver.h" />
     <ClInclude Include="src\kernels\deriv.h" />

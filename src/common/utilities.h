@@ -691,7 +691,7 @@ std::string _str(size_t n, int pres = 5)
 	return ss.str();
 }
 
-void velocity_stats(Configuration &c, double *vx, double *vy, StatValues &stat) {
+void velocity_stats(const Configuration &c, double *vx, double *vy, StatValues &stat) {
 	double V = 0, VX = 0, VY = 0;
 	stat.Ek = stat.Vmax = stat.Vx = stat.Vy = 0.0;
 
@@ -815,7 +815,7 @@ void Nu_y_for_fixed_flux2(Configuration& c, double* T, double* vy, double coef, 
 	Nu = (-dTz / coef + TW) / (-dTz / coef);
 }
 
-double max_difference(Configuration& c, double* f) {
+double max_difference(const Configuration& c, double* f) {
 	double max = 0;
 	unsigned int top, bot;
 

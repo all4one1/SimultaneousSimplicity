@@ -91,10 +91,11 @@ void init_parameters(Configuration& c, RUN_STATE& run, const std::string& file_n
 	par.reading<double>(grid.Lx, "Lx", 1.0);
 	par.reading<unsigned int>(grid.nx, "nx", 20);
 	par.reading<unsigned int>(grid.ny, "ny", 20);
+	const unsigned int q = is_fv(run.compute_mode) ? 0 : 1;
 	grid = make_grid(grid.Lx, grid.Ly, grid.Lz,
 		static_cast<unsigned int>(grid.Lx) * grid.nx,
 		static_cast<unsigned int>(grid.Ly) * grid.ny,
-		static_cast<unsigned int>(grid.Ly) * grid.nz, /*q=*/1);
+		static_cast<unsigned int>(grid.Ly) * grid.nz, q);
 
 	auto& physics = c.physics;
 	par.reading<double>(physics.Ra, "Ra", 5000);

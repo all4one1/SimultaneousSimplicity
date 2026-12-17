@@ -85,15 +85,24 @@ namespace fv_cpu
         }
 
         unsigned int l = g.cell(i, j);
-        double phi_minus = coordinate > 0 ? interpolate(phi[l - stride], phi[l])
-            : minus->type == MathBoundary::periodic
-            ? interpolate(phi[l + (extent - 1) * stride], phi[l])
-            : boundary_value(*minus, q, phi[l], 0.5 * distance);
-        double phi_plus = 
-            coordinate + 1 < extent ? interpolate(phi[l], phi[l + stride]) 
-            : plus->type == MathBoundary::periodic
-            ? interpolate(phi[l], phi[l - (extent - 1) * stride])
-            : boundary_value(*plus, q, phi[l], 0.5 * distance);
+        double phi_minus, phi_plus;
+        if (coordinate > 0)
+            phi_minus = interpolate(phi[l - stride], phi[l]);
+        else if (minus->type == MathBoundary::periodic)
+            phi_minus = interpolate(phi[l + (extent - 1) * stride], phi[l]);
+        else if (minus->type == MathBoundary::LinearExtrapolation)
+            phi_minus = extent > 1 ? 1.5 * phi[l] - 0.5 * phi[l + stride] : phi[l];
+        else
+            phi_minus = boundary_value(*minus, q, phi[l], 0.5 * distance);
+
+        if (coordinate + 1 < extent)
+            phi_plus = interpolate(phi[l], phi[l + stride]);
+        else if (plus->type == MathBoundary::periodic)
+            phi_plus = interpolate(phi[l], phi[l - (extent - 1) * stride]);
+        else if (plus->type == MathBoundary::LinearExtrapolation)
+            phi_plus = extent > 1 ? 1.5 * phi[l] - 0.5 * phi[l - stride] : phi[l];
+        else
+            phi_plus = boundary_value(*plus, q, phi[l], 0.5 * distance);
 
         return (phi_plus - phi_minus) * area;
     }

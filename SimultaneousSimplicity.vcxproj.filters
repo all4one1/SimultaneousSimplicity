@@ -63,14 +63,29 @@
     <ClInclude Include="src\kernels\fv_projection.h" />
     <ClInclude Include="src\kernels\fv_fluxes.h" />
     <ClInclude Include="src\kernels\projection\Header.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_types.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_cpu_operators.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_cpu_projection.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_matrix.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_heat\fv_heat.h">
+      <Filter>FV</Filter>
+    </ClInclude>
+    <ClInclude Include="src\CPUSolvers\fv\fv_types.h">
+      <Filter>FV</Filter>
+    </ClInclude>
+    <ClInclude Include="src\CPUSolvers\fv\fv_cpu_operators.h">
+      <Filter>FV</Filter>
+    </ClInclude>
+    <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_cpu_projection.h">
+      <Filter>FV</Filter>
+    </ClInclude>
+    <ClInclude Include="src\CPUSolvers\fv\fv_matrix.h">
+      <Filter>FV</Filter>
+    </ClInclude>
     <ClInclude Include="src\CPUSolvers\diagnostics.h" />
     <ClInclude Include="src\CPUSolvers\iterative_solvers.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\others.h" />
-    <ClInclude Include="src\CPUSolvers\fv_projection\fv_output.h" />
+    <ClInclude Include="src\CPUSolvers\fv\others.h">
+      <Filter>FV</Filter>
+    </ClInclude>
+    <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_output.h">
+      <Filter>FV</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp" />

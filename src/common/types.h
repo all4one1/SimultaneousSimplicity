@@ -11,7 +11,7 @@ enum field_name {
 };
 //enum enumside { west, east, south, north, front, back, inner };
 
-enum class MathBoundary { Dirichlet, Neumann, periodic, not_boundary, array_value, complex };
+enum class MathBoundary { Dirichlet, Neumann, periodic, not_boundary, array_value, complex, LinearExtrapolation };
 enum class Side { center, west, east, south, north, front, back };
 enum class Component { x, y, z };
 
@@ -20,8 +20,14 @@ enum class SolverMode
 	CudaStream = 0,
 	ExplicitStream = 1,
 	ImplicitStream = 2,
-	FvProjection = 3
+	FvProjection = 3,
+	FvHeat = 4
 };
+
+inline bool is_fv(SolverMode mode)
+{
+	return mode == SolverMode::FvProjection || mode == SolverMode::FvHeat;
+}
 
 
 struct Grid

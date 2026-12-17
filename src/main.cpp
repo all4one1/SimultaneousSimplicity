@@ -15,7 +15,9 @@ Configuration host{};
 #include "CPUSolvers/stream/cpu_stream.h"
 #include "CPUSolvers/stream/cpu_stream_impl.h"
 #include "CPUSolvers/stream/output.h"
-#include "CPUSolvers/fv_projection/fv_output.h"
+#include "CPUSolvers/fv/fv_heat/fv_heat.h"
+#include "CPUSolvers/fv/fv_projection/fv_cpu_projection.h"
+#include "CPUSolvers/fv/fv_projection/fv_output.h"
 
 
 
@@ -26,6 +28,12 @@ RUN_STATE run;
 int main(int argc, char** argv)
 {
 	init_parameters(host, run, "parameters.txt");
+
+	if (is_fv(run.compute_mode) && run.read_recovery)
+	{
+		std::cerr << "Set continue = 0 for FV solvers. Recovery files use an FD grid.\n";
+		return 1;
+	}
 
 	Arrays hostptr{};
 	FuncTimer ftimer;
@@ -39,7 +47,7 @@ int main(int argc, char** argv)
 		&hostptr.C2, &hostptr.C20,
 		&hostptr.omega, &hostptr.omega0, &hostptr.ksi, &hostptr.ksi0, 
 		&hostptr.buffer, &hostptr.buffer2, &hostptr.rhs,
-		&hostptr.vx, &hostptr.vy }, 
+		&hostptr.p, &hostptr.vx, &hostptr.vy },
 		host.grid.N);
 	
 
@@ -48,7 +56,6 @@ int main(int argc, char** argv)
 	init_run(backup, run, host, hostptr, w_final, w_temporal);
 
 	stream_cpu::ExplicitStream explicit_stream;
-	stream_cpu::ImplicitStream implicit_stream(N, host);
 
 
 reset:
@@ -72,16 +79,48 @@ reset:
 		run.iter++;
 		run.timeq += host.tau;
 		if (run.timeq > run.timeq_limit) run.stop_signal = 1;
-
-
+		
 		ftimer.start("calc");
 		
-		if (run.compute_mode == SolverMode::ExplicitStream)	explicit_stream.step(hostptr);
-		if (run.compute_mode == SolverMode::ImplicitStream)	implicit_stream.step(host, hostptr);
-		
-		output.after_step(host, hostptr);
+		if (run.compute_mode == SolverMode::ExplicitStream)
+		{
+			explicit_stream.step(hostptr);
+			output.after_step(host, hostptr);
+		}
+
+		if (run.compute_mode == SolverMode::ImplicitStream)
+		{
+			static stream_cpu::ImplicitStream implicit_stream(N, host);
+			implicit_stream.step(host, hostptr);
+			output.after_step(host, hostptr);
+		}
+
+		if (run.compute_mode == SolverMode::FvProjection)
+		{
+			static fv_cpu::SolverImplicitProjection fv_solver(host, hostptr);
+			static fv_cpu::SolverImplicitHeat heat(host, hostptr);
+			if (run.full_reset == 1 && run.iter == 1)
+				fv_solver.reset();
+
+			double* force_y = hostptr.buffer;
+				
+			for (unsigned int l = 0; l < N; ++l)
+				force_y[l] = host.physics.Ra / host.physics.Pr * heat.T[l];
+
+			fv_solver.step(nullptr, force_y);
+			heat.step(&fv_solver.face_advection);
+			fv_output.after_step(host, hostptr);
+		}
+
+		if (run.compute_mode == SolverMode::FvHeat)
+		{
+			static fv_cpu::SolverImplicitHeat heat(host, hostptr);
+			heat.step();
+			fv_output.after_step(host, hostptr);
+		}
 
 		ftimer.end("calc");
+
 		if (run.stop_signal == 1)
 		{
 			run.reset();

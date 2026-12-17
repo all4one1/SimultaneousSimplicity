@@ -46,9 +46,7 @@ namespace fv_cpu
         }
     };
 
-    // Эти структуры только ссылаются на массивы: не выделяют и не освобождают их.
-    // Массивы должны жить дольше структур. Для CUDA нужны адреса памяти GPU;
-    // копирование структуры само по себе не копирует содержимое массивов.
+    // Variable не освобождает массив. При копировании копируется только указатель на данные.
     struct Variable
     {
         double* f = nullptr;
@@ -81,5 +79,11 @@ namespace fv_cpu
         FaceField(const GridView& g, double* x_data, double* y_data)
             : x(x_data), y(y_data), x_size((g.nx + 1) * g.ny), y_size(g.nx * (g.ny + 1))
         {}
+        // Оба массива освобождает вызывающий код через delete[].
+        explicit FaceField(const GridView& g) : FaceField(g, nullptr, nullptr)
+        {
+            x = new double[x_size]{};
+            y = new double[y_size]{};
+        }
     };
 }

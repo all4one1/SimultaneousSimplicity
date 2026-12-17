@@ -1,11 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
-#include "../../common/types.h"
-#include "fv_cpu_operators.h"
-#include "fv_matrix.h"
-#include "../iterative_solvers.h"
+#include "../../../common/types.h"
+#include "../fv_cpu_operators.h"
+#include "../fv_matrix.h"
+#include "../../iterative_solvers.h"
 
 namespace fv_cpu
 {
@@ -13,7 +14,7 @@ namespace fv_cpu
     struct SolverImplicitProjection
     {
         GridView grid;
-        Variable T, p, phi, vx, vy; // p — давление, phi — потенциал проекции.
+        Variable p, phi, vx, vy; // p — давление, phi — потенциал проекции.
         Variable rhs, rhs_y, rhs_phi; // rhs = b_x, rhs_y = b_y.
         Variable div_star; // Дивергенция промежуточной скорости в ячейках.
         FaceField face_advection; // Нормальные компоненты для переноса через грани, без множителя площади.
@@ -21,7 +22,7 @@ namespace fv_cpu
 
         SparseMatrix Aux, Auy, Aphi;
         double tau;
-        double Re, Ra, Pr;
+        double Re;
 
         SolverImplicitProjection(const Configuration& config, const Arrays& hostptr)
         {
@@ -30,24 +31,17 @@ namespace fv_cpu
 
             tau = config.tau;
             Re = config.physics.Re;
-            Ra = config.physics.Ra;
-            Pr = config.physics.Pr;
 
-            if (hostptr.N != 0 && hostptr.N != grid.N)
+            if (grid.N == 0 || (hostptr.N != 0 && hostptr.N != grid.N))
                 throw std::invalid_argument("Projection fields must contain nx * ny FV cells");
-            if (hostptr.T == nullptr || hostptr.p == nullptr
-                || hostptr.vx == nullptr || hostptr.vy == nullptr)
-                throw std::invalid_argument("Projection requires T, p, vx and vy buffers");
+            if (hostptr.p == nullptr || hostptr.vx == nullptr || hostptr.vy == nullptr)
+                throw std::invalid_argument("Projection requires p, vx and vy buffers");
 
-            T = Variable(grid, hostptr.T);
             p = Variable(grid, hostptr.p);
             vx = Variable(grid, hostptr.vx);
             vy = Variable(grid, hostptr.vy);
 
-            T.west = { MathBoundary::Neumann, 0.0 };
-            T.east = { MathBoundary::Neumann, 0.0 };
-            T.south = { MathBoundary::Dirichlet, 1.0 };
-            T.north = { MathBoundary::Dirichlet, 0.0 };
+            p.west = p.east = p.south = p.north = { MathBoundary::LinearExtrapolation };
 
             vx.west = { MathBoundary::Dirichlet, 0.0 };
             vx.east = { MathBoundary::Dirichlet, 0.0 };
@@ -76,21 +70,58 @@ namespace fv_cpu
             rhs_phi = Variable(grid);
             div_star = Variable(grid);
 
-            face_advection.x_size = flux.x_size = (grid.nx + 1) * grid.ny;
-            face_advection.y_size = flux.y_size = grid.nx * (grid.ny + 1);
-            face_advection.x = new double[face_advection.x_size] {};
-            face_advection.y = new double[face_advection.y_size] {};
-            flux.x = new double[flux.x_size];
-            flux.y = new double[flux.y_size];
-            
+            face_advection = FaceField(grid);
+            flux = FaceField(grid);
         }
 
-        void solve_step_thermal_convection()
+        SolverImplicitProjection(const SolverImplicitProjection&) = delete;
+        SolverImplicitProjection& operator=(const SolverImplicitProjection&) = delete;
+
+        ~SolverImplicitProjection()
+        {
+            delete[] face_advection.x;
+            delete[] face_advection.y;
+            delete[] flux.x;
+            delete[] flux.y;
+        }
+
+        void reset()
+        {
+            for (double* field : { p.f, vx.f, vy.f, phi.f })
+                std::fill_n(field, grid.N, 0.0);
+            std::fill_n(face_advection.x, face_advection.x_size, 0.0);
+            std::fill_n(face_advection.y, face_advection.y_size, 0.0);
+        }
+
+        // Компоненты внешней силы на единицу массы в центрах ячеек. nullptr означает ноль.
+        void step(const double* force_x = nullptr, const double* force_y = nullptr)
+        {
+            // 1. Промежуточные скорости.
+            form_balanced_momentum_rhs(force_x, force_y);
+
+            solver_Gauss_Seidel(vx, rhs, grid.N, Aux);
+            solver_Gauss_Seidel(vy, rhs_y, grid.N, Auy);
+
+            form_balanced_face_velocities();
+            form_div_star();
+
+            // 2. Потенциал проекции.
+            form_phi_rhs(rhs_phi);
+            solver_Gauss_Seidel(phi, rhs_phi, grid.N, Aphi);
+            normalize_phi();
+
+            // 3. Давление и коррекция скоростей.
+            update_pressure_from_cell_velocities();
+            correct_face_velocities();
+            correct_velocity();
+        }
+
+        void step_original(const double* force_x = nullptr, const double* force_y = nullptr)
         {
             // 1. Промежуточные скорости и их дивергенция.
             // Оба b строятся по старым полям, до решения Aux * ux = rhs и Auy * uy = rhs_y.
-            form_momentum_rhs(vx, rhs, Axis::x);
-            form_momentum_rhs(vy, rhs_y, Axis::y);
+            form_momentum_rhs(vx, rhs, Axis::x, force_x);
+            form_momentum_rhs(vy, rhs_y, Axis::y, force_y);
 
             solver_Gauss_Seidel(vx, rhs, grid.N, Aux);
             solver_Gauss_Seidel(vy, rhs_y, grid.N, Auy);
@@ -112,7 +143,79 @@ namespace fv_cpu
         }
 
     private:
-        void form_momentum_rhs(const Variable& component, Variable& b, Axis direction)
+        void form_balanced_momentum_rhs(const double* force_x, const double* force_y)
+        {
+            form_transport_rhs(vx, rhs);
+            form_transport_rhs(vy, rhs_y);
+            add_balanced_forces(force_x, force_y);
+        }
+
+        void form_transport_rhs(const Variable& component, Variable& b)
+        {
+            compute_fluxes(grid, component, face_advection, 0.0, flux);
+            const double gamma = 1.0 / Re;
+
+            for (unsigned int j = 0; j < grid.ny; ++j)
+                for (unsigned int i = 0; i < grid.nx; ++i)
+                {
+                    const auto l = grid.cell(i, j);
+                    b[l] = grid.dV / tau * component[l] - flux_balance(grid, flux, i, j);
+
+                    if (i == 0)
+                        b[l] += diffusion_boundary_rhs(component.west, j, gamma, 0.5 * grid.hx, grid.Sx);
+                    if (i + 1 == grid.nx)
+                        b[l] += diffusion_boundary_rhs(component.east, j, gamma, 0.5 * grid.hx, grid.Sx);
+                    if (j == 0)
+                        b[l] += diffusion_boundary_rhs(component.south, i, gamma, 0.5 * grid.hy, grid.Sy);
+                    if (j + 1 == grid.ny)
+                        b[l] += diffusion_boundary_rhs(component.north, i, gamma, 0.5 * grid.hy, grid.Sy);
+                }
+        }
+
+        void add_balanced_forces(const double* force_x, const double* force_y)
+        {
+            // Оба потока переноса уже учтены. До проекции храним в flux ускорение на гранях.
+            auto& a = flux;
+            const auto acceleration = [this](const double* force, unsigned int left, unsigned int right, double h)
+            {
+                double value = -gradient(p[left], p[right], h);
+                if (force) value += interpolate(force[left], force[right]);
+                return value;
+            };
+
+            // На неподвижной стенке нормальная сила уравновешена градиентом давления.
+            for (unsigned int j = 0; j < grid.ny; ++j)
+            {
+                for (unsigned int i = 1; i < grid.nx; ++i)
+                    a.x[grid.xface(i, j)] = acceleration(force_x, grid.cell(i - 1, j), grid.cell(i, j), grid.hx);
+
+                double boundary = 0.0;
+                if (p.west.type == MathBoundary::periodic)
+                    boundary = acceleration(force_x, grid.cell(grid.nx - 1, j), grid.cell(0, j), grid.hx);
+                a.x[grid.xface(0, j)] = a.x[grid.xface(grid.nx, j)] = boundary;
+            }
+
+            for (unsigned int i = 0; i < grid.nx; ++i)
+            {
+                for (unsigned int j = 1; j < grid.ny; ++j)
+                    a.y[grid.yface(i, j)] = acceleration(force_y, grid.cell(i, j - 1), grid.cell(i, j), grid.hy);
+
+                double boundary = 0.0;
+                if (p.south.type == MathBoundary::periodic)
+                    boundary = acceleration(force_y, grid.cell(i, grid.ny - 1), grid.cell(i, 0), grid.hy);
+                a.y[grid.yface(i, 0)] = a.y[grid.yface(i, grid.ny)] = boundary;
+            }
+
+            for (unsigned int j = 0; j < grid.ny; ++j)
+                for (unsigned int i = 0; i < grid.nx; ++i)
+                {
+                    const auto l = grid.cell(i, j);
+                    rhs[l] += grid.dV * interpolate(a.x[grid.xface(i, j)], a.x[grid.xface(i + 1, j)]);
+                    rhs_y[l] += grid.dV * interpolate(a.y[grid.yface(i, j)], a.y[grid.yface(i, j + 1)]);
+                }
+        }
+
+        void form_momentum_rhs(const Variable& component, Variable& b, Axis direction, const double* force)
         {
             // gamma = 0: только явная конвекция, без повторного учёта вязкости.
             compute_fluxes(grid, component, face_advection, 0.0, flux);
@@ -128,6 +231,8 @@ namespace fv_cpu
                         - flux_balance(grid, flux, i, j)
                         - pressure_force;
 
+                    if (force) b[l] += grid.dV * force[l];
+
                     if (i == 0)
                         b[l] += diffusion_boundary_rhs(component.west, j, gamma, 0.5 * grid.hx, grid.Sx);
                     if (i + 1 == grid.nx)
@@ -136,9 +241,6 @@ namespace fv_cpu
                         b[l] += diffusion_boundary_rhs(component.south, i, gamma, 0.5 * grid.hy, grid.Sy);
                     if (j + 1 == grid.ny)
                         b[l] += diffusion_boundary_rhs(component.north, i, gamma, 0.5 * grid.hy, grid.Sy);
-
-                    // Та же нормировка плавучести, что и в существующем решателе.
-                    if (direction == Axis::y) b[l] += grid.dV * Ra / Pr * T[l];
                 }
         }
         void form_div_star()
@@ -188,6 +290,55 @@ namespace fv_cpu
             mean /= grid.N;
             for (unsigned int l = 0; l < grid.N; ++l) phi[l] -= mean;
         }
+
+        void form_balanced_face_velocities()
+        {
+            // Адаптация формулы (34) из Denner, Evrard и van Wachem (2020) — https://arxiv.org/pdf/2002.10482#page=8
+            // Здесь d_f = tau, ускорение учитывает плавучесть, а поправка с прошлого шага опущена.
+            //____________________________________________________________________________________//
+            
+            form_intermediate_face_velocities();
+
+            // Заменяем интерполированное ускорение из центров ячеек ускорением на самой грани.
+            const auto& a = flux;
+            const auto correction = [this](double left, double center, double right)
+            {
+                return 0.5 * tau * (center - interpolate(left, right));
+            };
+
+            for (unsigned int j = 0; j < grid.ny; ++j)
+            {
+                for (unsigned int i = 1; i < grid.nx; ++i)
+                {
+                    const auto f = grid.xface(i, j);
+                    face_advection.x[f] += correction(a.x[f - 1], a.x[f], a.x[f + 1]);
+                }
+                if (vx.west.type == MathBoundary::periodic)
+                {
+                    const auto west = grid.xface(0, j);
+                    const auto east = grid.xface(grid.nx, j);
+                    face_advection.x[west] += correction(a.x[east - 1], a.x[west], a.x[west + 1]);
+                    face_advection.x[east] = face_advection.x[west];
+                }
+            }
+
+            for (unsigned int i = 0; i < grid.nx; ++i)
+            {
+                for (unsigned int j = 1; j < grid.ny; ++j)
+                {
+                    const auto f = grid.yface(i, j);
+                    face_advection.y[f] += correction(a.y[f - grid.nx], a.y[f], a.y[f + grid.nx]);
+                }
+                if (vy.south.type == MathBoundary::periodic)
+                {
+                    const auto south = grid.yface(i, 0);
+                    const auto north = grid.yface(i, grid.ny);
+                    face_advection.y[south] += correction(a.y[north - grid.nx], a.y[south], a.y[south + grid.nx]);
+                    face_advection.y[north] = face_advection.y[south];
+                }
+            }
+        }
+
         void form_intermediate_face_velocities()
         {
             const auto boundary_velocity_star = [](const Boundary& velocity_bc, unsigned int boundary_index,
@@ -291,6 +442,18 @@ namespace fv_cpu
                     vy[l] -= scale * integrated_gradient(grid, phi, i, j, Axis::y);
                 }
         }
+        void update_pressure_from_cell_velocities()
+        {
+            // Для вращательной поправки нужна дивергенция промежуточных скоростей до поправки на гранях.
+            const double scale = 1.0 / (Re * grid.dV);
+            for (unsigned int j = 0; j < grid.ny; ++j)
+                for (unsigned int i = 0; i < grid.nx; ++i)
+                {
+                    const auto l = grid.cell(i, j);
+                    p[l] += phi[l] - scale * integrated_divergence(grid, vx, vy, i, j);
+                }
+        }
+
         void update_pressure()
         {
             const double inv_Re = 1.0 / Re;
