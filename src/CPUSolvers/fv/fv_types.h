@@ -33,6 +33,7 @@ namespace fv_cpu
     struct Boundary
     {
         MathBoundary type = MathBoundary::Neumann;
+        // Нейман: dφ/dx на west/east, dφ/dy на south/north.
         double value = 0.0;
 
         // nullptr означает постоянное value. Массив выделяется снаружи.

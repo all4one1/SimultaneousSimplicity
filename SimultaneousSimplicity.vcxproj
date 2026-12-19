@@ -145,6 +145,8 @@
     <ClInclude Include="src\kernels\fv_fluxes.h" />
     <ClInclude Include="src\kernels\projection\Header.h" />
     <ClInclude Include="src\kernels\stream.h" />
+    <ClInclude Include="src\scenarios\stream.h" />
+    <ClInclude Include="src\scenarios\thermal_convection.h" />
     <ClInclude Include="src\common\types.h" />
   </ItemGroup>
   <ItemGroup>

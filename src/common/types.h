@@ -10,23 +10,10 @@ enum field_name {
 	field_C, field_mu, field_C2, field_mu2, field_C3, field_mu3, field_stream, field_omega, field_count
 };
 //enum enumside { west, east, south, north, front, back, inner };
-
+enum class Discretization { FV = 0, FD = 1 };
 enum class MathBoundary { Dirichlet, Neumann, periodic, not_boundary, array_value, complex, LinearExtrapolation };
 enum class Side { center, west, east, south, north, front, back };
 enum class Component { x, y, z };
-
-enum class SolverMode
-{
-	CudaStream = 0,
-	ExplicitStream = 1,
-	ImplicitStream = 2,
-	FvProjection = 3
-};
-
-inline bool is_fv(SolverMode mode)
-{
-	return mode == SolverMode::FvProjection;
-}
 
 
 struct Grid

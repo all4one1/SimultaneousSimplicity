@@ -39,13 +39,13 @@ namespace fv_cpu
             + diffusive_flux(left, right, gamma, distance, area);
     }
 
-    // Значение поля на внешней границе. Производная Неймана задана по внешней нормали.
+    // Смещение от центра ячейки до грани отрицательно на west и south.
     inline double boundary_value(const Boundary& bc, unsigned int q,
-        double cell_value, double distance)
+        double cell_value, double offset)
     {
         if (bc.type == MathBoundary::Dirichlet) return bc.at(q);
         if (bc.type == MathBoundary::Neumann)
-            return cell_value + distance * bc.at(q);
+            return cell_value + offset * bc.at(q);
         throw std::invalid_argument("Expected Dirichlet or Neumann boundary");
     }
 
@@ -93,7 +93,7 @@ namespace fv_cpu
         else if (minus->type == MathBoundary::LinearExtrapolation)
             phi_minus = extent > 1 ? 1.5 * phi[l] - 0.5 * phi[l + stride] : phi[l];
         else
-            phi_minus = boundary_value(*minus, q, phi[l], 0.5 * distance);
+            phi_minus = boundary_value(*minus, q, phi[l], -0.5 * distance);
 
         if (coordinate + 1 < extent)
             phi_plus = interpolate(phi[l], phi[l + stride]);
@@ -117,39 +117,36 @@ namespace fv_cpu
 
     // Известная добавка в правую часть при неявной диффузии с коэффициентом gamma.
     // Вклад неизвестного значения в ячейке уже включён в матрицу.
-    inline double diffusion_boundary_rhs(const Boundary& bc, unsigned int q,
-        double gamma, double distance, double area)
+    inline void add_diffusion_boundary_rhs(double& rhs, const GridView& g, const Variable& phi,
+        unsigned int i, unsigned int j, double gamma)
     {
-        if (bc.type == MathBoundary::Dirichlet)
-            return gamma * area / distance * bc.at(q);
-        if (bc.type == MathBoundary::Neumann)
-            return gamma * area * bc.at(q);
-        if (bc.type == MathBoundary::periodic) return 0.0;
-        throw std::invalid_argument("Expected Dirichlet, Neumann or periodic boundary");
+        const auto add = [&](const Boundary& bc, unsigned int q, double distance, double area, double normal)
+        {
+            if (bc.type == MathBoundary::Dirichlet)
+                rhs += gamma * area / distance * bc.at(q);
+            else if (bc.type == MathBoundary::Neumann)
+                rhs += gamma * area * normal * bc.at(q);
+            else if (bc.type != MathBoundary::periodic)
+                throw std::invalid_argument("Expected Dirichlet, Neumann or periodic boundary");
+        };
+
+        if (i == 0)        add(phi.west,  j, 0.5 * g.hx, g.Sx, -1.0);
+        if (i + 1 == g.nx) add(phi.east,  j, 0.5 * g.hx, g.Sx,  1.0);
+        if (j == 0)        add(phi.south, i, 0.5 * g.hy, g.Sy, -1.0);
+        if (j + 1 == g.ny) add(phi.north, i, 0.5 * g.hy, g.Sy,  1.0);
     }
 
-    // Суммарный поток через внешнюю границу.
-    // Здесь скорость и производная направлены по ВНЕШНЕЙ нормали.
-    // Для Неймана value задаёт d(phi)/dn, а не диффузионный поток.
+    // Поток вдоль +x или +y, как на внутренних гранях.
     inline double boundary_flux(const Boundary& bc, unsigned int q, double cell_value,
-        double normal_velocity, double gamma, double distance, double area)
+        double velocity, double gamma, double offset, double area)
     {
-        double border_value, normal_gradient;
-        if (bc.type == MathBoundary::Dirichlet)
-        {
-            border_value = bc.at(q);
-            normal_gradient = gradient(cell_value, border_value, distance);
-        }
-        else if (bc.type == MathBoundary::Neumann)
-        {
-            normal_gradient = bc.at(q);
-            border_value = cell_value + distance * normal_gradient;
-        }
-        else
-            throw std::invalid_argument("Expected Dirichlet or Neumann boundary");
-
-        return convective_flux_upwind(cell_value, border_value, normal_velocity, area)
-            - area * gamma * normal_gradient;
+        const double face = boundary_value(bc, q, cell_value, offset);
+        const double derivative = bc.type == MathBoundary::Neumann
+            ? bc.at(q) : gradient(cell_value, face, offset);
+        const double convection = offset < 0.0
+            ? convective_flux_upwind(face, cell_value, velocity, area)
+            : convective_flux_upwind(cell_value, face, velocity, area);
+        return convection - area * gamma * derivative;
     }
 
     // face_advection содержит нормальные скорости переноса на гранях, без множителя площади.
@@ -184,9 +181,8 @@ namespace fv_cpu
             }
             else
             {
-                // На west внешняя нормаль направлена против +x.
-                flux.x[west] = -boundary_flux(phi.west, j, phi[g.cell(0, j)],
-                    -face_advection.x[west], gamma, 0.5 * g.hx, g.hy);
+                flux.x[west] = boundary_flux(phi.west, j, phi[g.cell(0, j)],
+                    face_advection.x[west], gamma, -0.5 * g.hx, g.hy);
                 flux.x[east] = boundary_flux(phi.east, j, phi[g.cell(g.nx - 1, j)],
                     face_advection.x[east], gamma, 0.5 * g.hx, g.hy);
             }
@@ -212,8 +208,8 @@ namespace fv_cpu
             }
             else
             {
-                flux.y[south] = -boundary_flux(phi.south, i, phi[g.cell(i, 0)],
-                    -face_advection.y[south], gamma, 0.5 * g.hy, g.hx);
+                flux.y[south] = boundary_flux(phi.south, i, phi[g.cell(i, 0)],
+                    face_advection.y[south], gamma, -0.5 * g.hy, g.hx);
                 flux.y[north] = boundary_flux(phi.north, i, phi[g.cell(i, g.ny - 1)],
                     face_advection.y[north], gamma, 0.5 * g.hy, g.hx);
             }

@@ -127,14 +127,14 @@ namespace stream_cpu
 		std::ostream& w_temporal;
 		Backup& backup;
 		FuncTimer& ftimer;
-		StatValues& stat;
+		StatValues stat{};
 		RUN_STATE& run;
 		Checker check_ksi, check_omega, check_ksi_max, check_Vmax, check_Ek;
 
 	public:
 		RunOutput(std::ostream& w_final_, std::ostream& w_temporal_, Backup& backup_,
-			FuncTimer& ftimer_, StatValues& stat_, RUN_STATE& run_)
-			: w_final(w_final_), w_temporal(w_temporal_), backup(backup_), ftimer(ftimer_), stat(stat_), run(run_),
+			FuncTimer& ftimer_, RUN_STATE& run_)
+			: w_final(w_final_), w_temporal(w_temporal_), backup(backup_), ftimer(ftimer_), run(run_),
 			check_ksi(&stat.ksi_sum, &run.timeq, Checker::ExitType::Relative, "ksi", 1e-5),
 			check_omega(&stat.omega_sum, &run.timeq, Checker::ExitType::Relative, "omega"),
 			check_ksi_max(&stat.ksi_max, &run.timeq, Checker::ExitType::NoExit, "ksimax"),
@@ -145,16 +145,17 @@ namespace stream_cpu
 
 		void after_step(Configuration& c, Arrays& fields)
 		{
-			if (run.iter == 1
+			const bool first_step = run.iter == 1;
+			if (first_step
 				|| (run.every_time(c.tau, 0.1) && run.timeq < 1000)
 				|| (run.every_time(c.tau, 10.0) && run.timeq >= 1000))
 			{
 				collect_statistics(c, run, fields, stat);
-				check_ksi.update();
-				check_omega.update();
-				check_ksi_max.update();
-				check_Vmax.update();
-				check_Ek.update();
+				check_ksi.update(first_step);
+				check_omega.update(first_step);
+				check_ksi_max.update(first_step);
+				check_Vmax.update(first_step);
+				check_Ek.update(first_step);
 
 				write_step_output(w_temporal, backup, c, run, fields, stat, ftimer,
 					check_ksi, check_omega, check_ksi_max, check_Vmax, check_Ek);

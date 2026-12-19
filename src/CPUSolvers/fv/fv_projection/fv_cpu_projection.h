@@ -41,28 +41,7 @@ namespace fv_cpu
             vx = Variable(grid, hostptr.vx);
             vy = Variable(grid, hostptr.vy);
 
-            p.west = p.east = p.south = p.north = { MathBoundary::LinearExtrapolation };
-
-            vx.west = { MathBoundary::Dirichlet, 0.0 };
-            vx.east = { MathBoundary::Dirichlet, 0.0 };
-            vx.south = { MathBoundary::Dirichlet, 0.0 };
-            vx.north = { MathBoundary::Dirichlet, 0.0 };
-
-            vy.west = { MathBoundary::Dirichlet, 0.0 };
-            vy.east = { MathBoundary::Dirichlet, 0.0 };
-            vy.south = { MathBoundary::Dirichlet, 0.0 };
-            vy.north = { MathBoundary::Dirichlet, 0.0 };
-
- 
             phi = Variable(grid);
-            phi.west =  { MathBoundary::Neumann, 0.0 };
-            phi.east =  { MathBoundary::Neumann, 0.0 };
-            phi.south = { MathBoundary::Neumann, 0.0 };
-            phi.north = { MathBoundary::Neumann, 0.0 };
-
-            form_matrix_with_2d_laplace_FV(Aux, grid, vx, 1.0 / Re, tau);
-            form_matrix_with_2d_laplace_FV(Auy, grid, vy, 1.0 / Re, tau);
-            form_matrix_with_2d_laplace_FV(Aphi, grid, phi);
 
             // После создания решателя эти массивы освобождает вызывающий код.
             rhs = Variable(grid);
@@ -72,6 +51,13 @@ namespace fv_cpu
 
             face_advection = FaceField(grid);
             flux = FaceField(grid);
+        }
+
+        void form_matrices()
+        {
+            form_matrix_with_2d_laplace_FV(Aux, grid, vx, 1.0 / Re, tau);
+            form_matrix_with_2d_laplace_FV(Auy, grid, vy, 1.0 / Re, tau);
+            form_matrix_with_2d_laplace_FV(Aphi, grid, phi);
         }
 
         SolverImplicitProjection(const SolverImplicitProjection&) = delete;
@@ -99,15 +85,15 @@ namespace fv_cpu
             // 1. Промежуточные скорости.
             form_balanced_momentum_rhs(force_x, force_y);
 
-            solver_Gauss_Seidel(vx, rhs, grid.N, Aux);
-            solver_Gauss_Seidel(vy, rhs_y, grid.N, Auy);
+            solver_SOR(vx, rhs, grid.N, Aux, omega_velocity);
+            solver_SOR(vy, rhs_y, grid.N, Auy, omega_velocity);
 
             form_balanced_face_velocities();
             form_div_star();
 
             // 2. Потенциал проекции.
             form_phi_rhs(rhs_phi);
-            solver_Gauss_Seidel(phi, rhs_phi, grid.N, Aphi);
+            solver_SOR(phi, rhs_phi, grid.N, Aphi, omega_phi);
             normalize_phi();
 
             // 3. Давление и коррекция скоростей.
@@ -123,15 +109,15 @@ namespace fv_cpu
             form_momentum_rhs(vx, rhs, Axis::x, force_x);
             form_momentum_rhs(vy, rhs_y, Axis::y, force_y);
 
-            solver_Gauss_Seidel(vx, rhs, grid.N, Aux);
-            solver_Gauss_Seidel(vy, rhs_y, grid.N, Auy);
+            solver_SOR(vx, rhs, grid.N, Aux, omega_velocity);
+            solver_SOR(vy, rhs_y, grid.N, Auy, omega_velocity);
 
             form_intermediate_face_velocities();
             form_div_star();
 
             // 2. Потенциал проекции.
             form_phi_rhs(rhs_phi);
-            solver_Gauss_Seidel(phi, rhs_phi, grid.N, Aphi);
+            solver_SOR(phi, rhs_phi, grid.N, Aphi, omega_phi);
             normalize_phi();
 
             // 3. Коррекция скоростей.
@@ -143,6 +129,9 @@ namespace fv_cpu
         }
 
     private:
+        static constexpr double omega_velocity = 1.0;
+        static constexpr double omega_phi = 1.895; // Подобрано для сетки 40×40.
+
         void form_balanced_momentum_rhs(const double* force_x, const double* force_y)
         {
             form_transport_rhs(vx, rhs);
@@ -161,14 +150,7 @@ namespace fv_cpu
                     const auto l = grid.cell(i, j);
                     b[l] = grid.dV / tau * component[l] - flux_balance(grid, flux, i, j);
 
-                    if (i == 0)
-                        b[l] += diffusion_boundary_rhs(component.west, j, gamma, 0.5 * grid.hx, grid.Sx);
-                    if (i + 1 == grid.nx)
-                        b[l] += diffusion_boundary_rhs(component.east, j, gamma, 0.5 * grid.hx, grid.Sx);
-                    if (j == 0)
-                        b[l] += diffusion_boundary_rhs(component.south, i, gamma, 0.5 * grid.hy, grid.Sy);
-                    if (j + 1 == grid.ny)
-                        b[l] += diffusion_boundary_rhs(component.north, i, gamma, 0.5 * grid.hy, grid.Sy);
+                    add_diffusion_boundary_rhs(b[l], grid, component, i, j, gamma);
                 }
         }
 
@@ -233,14 +215,7 @@ namespace fv_cpu
 
                     if (force) b[l] += grid.dV * force[l];
 
-                    if (i == 0)
-                        b[l] += diffusion_boundary_rhs(component.west, j, gamma, 0.5 * grid.hx, grid.Sx);
-                    if (i + 1 == grid.nx)
-                        b[l] += diffusion_boundary_rhs(component.east, j, gamma, 0.5 * grid.hx, grid.Sx);
-                    if (j == 0)
-                        b[l] += diffusion_boundary_rhs(component.south, i, gamma, 0.5 * grid.hy, grid.Sy);
-                    if (j + 1 == grid.ny)
-                        b[l] += diffusion_boundary_rhs(component.north, i, gamma, 0.5 * grid.hy, grid.Sy);
+                    add_diffusion_boundary_rhs(b[l], grid, component, i, j, gamma);
                 }
         }
         void form_div_star()
@@ -265,14 +240,7 @@ namespace fv_cpu
                     const unsigned int l = grid.cell(i, j);
                     double b = -rhs_scale * div_star[l];
 
-                    if (i == 0)
-                        b += diffusion_boundary_rhs(phi.west, j, 1.0, 0.5 * grid.hx, grid.Sx);
-                    if (i + 1 == grid.nx)
-                        b += diffusion_boundary_rhs(phi.east, j, 1.0, 0.5 * grid.hx, grid.Sx);
-                    if (j == 0)
-                        b += diffusion_boundary_rhs(phi.south, i, 1.0, 0.5 * grid.hy, grid.Sy);
-                    if (j + 1 == grid.ny)
-                        b += diffusion_boundary_rhs(phi.north, i, 1.0, 0.5 * grid.hy, grid.Sy);
+                    add_diffusion_boundary_rhs(b, grid, phi, i, j, 1.0);
 
                     b_phi[l] = b;
                 }
@@ -342,12 +310,12 @@ namespace fv_cpu
         void form_intermediate_face_velocities()
         {
             const auto boundary_velocity_star = [](const Boundary& velocity_bc, unsigned int boundary_index,
-                double cell_velocity, double opposite_velocity, double cell_spacing)
+                double cell_velocity, double opposite_velocity, double offset)
             {
                 if (velocity_bc.type == MathBoundary::periodic)
                     return interpolate(cell_velocity, opposite_velocity);
 
-                return boundary_value(velocity_bc, boundary_index, cell_velocity, 0.5 * cell_spacing);
+                return boundary_value(velocity_bc, boundary_index, cell_velocity, 0.5 * offset);
             };
 
             for (unsigned int j = 0; j < grid.ny; ++j)
@@ -358,7 +326,7 @@ namespace fv_cpu
                 const unsigned int west_cell = grid.cell(0, j);
                 const unsigned int east_cell = grid.cell(grid.nx - 1, j);
                 face_advection.x[grid.xface(0, j)] =
-                    boundary_velocity_star(vx.west, j, vx[west_cell], vx[east_cell], grid.hx);
+                    boundary_velocity_star(vx.west, j, vx[west_cell], vx[east_cell], -grid.hx);
                 face_advection.x[grid.xface(grid.nx, j)] =
                     boundary_velocity_star(vx.east, j, vx[east_cell], vx[west_cell], grid.hx);
             }
@@ -371,22 +339,22 @@ namespace fv_cpu
                 const unsigned int south_cell = grid.cell(i, 0);
                 const unsigned int north_cell = grid.cell(i, grid.ny - 1);
                 face_advection.y[grid.yface(i, 0)] =
-                    boundary_velocity_star(vy.south, i, vy[south_cell], vy[north_cell], grid.hy);
+                    boundary_velocity_star(vy.south, i, vy[south_cell], vy[north_cell], -grid.hy);
                 face_advection.y[grid.yface(i, grid.ny)] =
                     boundary_velocity_star(vy.north, i, vy[north_cell], vy[south_cell], grid.hy);
             }
         }
         void correct_face_velocities()
         {
-            const auto outward_phi_gradient = [](const Boundary& phi_bc, unsigned int boundary_index,
-                double cell_phi, double opposite_phi, double cell_spacing)
+            const auto boundary_phi_gradient = [](const Boundary& phi_bc, unsigned int boundary_index,
+                double cell_phi, double opposite_phi, double offset)
             {
                 if (phi_bc.type == MathBoundary::periodic)
-                    return gradient(cell_phi, opposite_phi, cell_spacing);
+                    return gradient(cell_phi, opposite_phi, offset);
                 if (phi_bc.type == MathBoundary::Neumann)
                     return phi_bc.at(boundary_index);
 
-                const double cell_to_face = 0.5 * cell_spacing;
+                const double cell_to_face = 0.5 * offset;
                 const double face_phi = boundary_value(phi_bc, boundary_index, cell_phi, cell_to_face);
                 return gradient(cell_phi, face_phi, cell_to_face);
             };
@@ -404,11 +372,10 @@ namespace fv_cpu
 
                 const unsigned int west_cell = grid.cell(0, j);
                 const unsigned int east_cell = grid.cell(grid.nx - 1, j);
-                // На западной границе внешняя нормаль направлена против +x.
-                face_advection.x[grid.xface(0, j)] +=
-                    tau * outward_phi_gradient(phi.west, j, phi[west_cell], phi[east_cell], grid.hx);
+                face_advection.x[grid.xface(0, j)] -=
+                    tau * boundary_phi_gradient(phi.west, j, phi[west_cell], phi[east_cell], -grid.hx);
                 face_advection.x[grid.xface(grid.nx, j)] -=
-                    tau * outward_phi_gradient(phi.east, j, phi[east_cell], phi[west_cell], grid.hx);
+                    tau * boundary_phi_gradient(phi.east, j, phi[east_cell], phi[west_cell], grid.hx);
             }
 
             // Горизонтальные грани. Скорости направлены вдоль +y.
@@ -424,11 +391,10 @@ namespace fv_cpu
 
                 const unsigned int south_cell = grid.cell(i, 0);
                 const unsigned int north_cell = grid.cell(i, grid.ny - 1);
-                // На южной границе внешняя нормаль направлена против +y.
-                face_advection.y[grid.yface(i, 0)] +=
-                    tau * outward_phi_gradient(phi.south, i, phi[south_cell], phi[north_cell], grid.hy);
+                face_advection.y[grid.yface(i, 0)] -=
+                    tau * boundary_phi_gradient(phi.south, i, phi[south_cell], phi[north_cell], -grid.hy);
                 face_advection.y[grid.yface(i, grid.ny)] -=
-                    tau * outward_phi_gradient(phi.north, i, phi[north_cell], phi[south_cell], grid.hy);
+                    tau * boundary_phi_gradient(phi.north, i, phi[north_cell], phi[south_cell], grid.hy);
             }
         }
         void correct_velocity()

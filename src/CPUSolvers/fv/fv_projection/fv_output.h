@@ -7,6 +7,7 @@
 #include <iostream>
 #include <string>
 #include "../../../common/utilities.h"
+#include "../fv_cpu_operators.h"
 
 namespace fv_cpu
 {
@@ -19,29 +20,44 @@ namespace fv_cpu
         StatValues previous{};
         unsigned int steady_count = 0;
 
-        static StatValues collect_statistics(const Configuration& c, const Arrays& fields)
+        static StatValues collect_statistics(const Configuration& c, const Arrays& fields, const Variable& T)
         {
             StatValues stat{};
             velocity_stats(c, fields.vx, fields.vy, stat);
 
-            // T = 1 снизу, T = 0 сверху. От центра ячейки до стенки половина шага.
             const auto& grid = c.grid;
             const auto top = (grid.ny - 1) * grid.offset;
-            for (unsigned int i = 0; i < grid.nx; ++i)
+            const double distance = 0.5 * grid.hy;
+            double delta_T = 0.0;
+            if (T.south.type == MathBoundary::Neumann)
             {
-                stat.NuDown += 1.0 - fields.T[i];
-                stat.NuTop += fields.T[top + i];
+                // При заданном потоке восстанавливаем средний перепад температур между стенками.
+                for (unsigned int i = 0; i < grid.nx; ++i)
+                    delta_T += boundary_value(T.south, i, T[i], -distance)
+                             - boundary_value(T.north, i, T[top + i], distance);
+                delta_T /= grid.nx;
+                stat.NuDown = -grid.Ly * T.south.value / delta_T;
+                stat.NuTop = -grid.Ly * T.north.value / delta_T;
             }
-            const double scale = grid.Ly / (0.5 * grid.hy * grid.nx);
-            stat.NuDown *= scale;
-            stat.NuTop *= scale;
+            else
+            {
+                delta_T = T.south.value - T.north.value;
+                for (unsigned int i = 0; i < grid.nx; ++i)
+                {
+                    stat.NuDown += T.south.value - T[i];
+                    stat.NuTop += T[top + i] - T.north.value;
+                }
+                const double scale = grid.Ly / (distance * grid.nx * delta_T);
+                stat.NuDown *= scale;
+                stat.NuTop *= scale;
+            }
             stat.Nu = 0.5 * (stat.NuDown + stat.NuTop);
 
             // Объёмная оценка Nu по среднему конвективному потоку.
             double vyT = 0.0;
             for (unsigned int l = 0; l < grid.N; ++l)
                 vyT += fields.vy[l] * fields.T[l];
-            stat.Nu2 = 1.0 + c.physics.Pr * grid.Ly * vyT / grid.N;
+            stat.Nu2 = 1.0 + c.physics.Pr * grid.Ly * vyT / (grid.N * delta_T);
             return stat;
         }
 
@@ -88,7 +104,7 @@ namespace fv_cpu
             w_temporal.rdbuf()->pubseekoff(0, std::ios::end, std::ios::out);
         }
 
-        void after_step(const Configuration& c, const Arrays& fields)
+        void after_step(const Configuration& c, const Arrays& fields, const Variable& T)
         {
             const double interval = run.timeq < 1000.0 ? 0.1 : 10.0;
             const int steps = (std::max)(1, static_cast<int>(std::round(interval / c.tau)));
@@ -98,7 +114,7 @@ namespace fv_cpu
 
             const auto& grid = c.grid;
             const double Ra = c.physics.Ra;
-            const auto stat = collect_statistics(c, fields);
+            const auto stat = collect_statistics(c, fields, T);
             const auto point = (std::min)(10u, grid.nx - 1) + grid.offset * (std::min)(10u, grid.ny - 1);
             const double maxdif_T = max_difference(c, fields.T);
             const double elapsed = ftimer.update_and_get("main");

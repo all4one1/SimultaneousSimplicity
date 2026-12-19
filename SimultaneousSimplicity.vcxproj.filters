@@ -16,6 +16,9 @@
     <Filter Include="FV">
       <UniqueIdentifier>{1b70d9d4-69a2-4785-93b8-fc0ca61932ab}</UniqueIdentifier>
     </Filter>
+    <Filter Include="scenarios">
+      <UniqueIdentifier>{36ca7e97-b081-4e2e-8be6-fc9db7d4567c}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\kernels\deriv.h">
@@ -85,6 +88,12 @@
     </ClInclude>
     <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_output.h">
       <Filter>FV</Filter>
+    </ClInclude>
+    <ClInclude Include="src\scenarios\stream.h">
+      <Filter>scenarios</Filter>
+    </ClInclude>
+    <ClInclude Include="src\scenarios\thermal_convection.h">
+      <Filter>scenarios</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

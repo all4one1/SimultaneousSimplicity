@@ -4,9 +4,12 @@
 #include "diagnostics.h"
 #include <iostream>
 
-inline void solver_Gauss_Seidel(double* f, double* bb, int NN, SparseMatrix& SM, RhoEstimator *rho = nullptr)
+inline void solver_SOR(double* f, double* bb, int NN, SparseMatrix& SM, double omega, RhoEstimator *rho = nullptr)
 {
-	const double eps_iter = 1e-9;
+	if (!(omega > 0.0 && omega < 2.0))
+		throw std::invalid_argument("SOR requires 0 < omega < 2");
+
+	const double eps_iter = 1e-8;
 	int kmax = 100000;
 	int kmin = 2;
 
@@ -29,8 +32,8 @@ inline void solver_Gauss_Seidel(double* f, double* bb, int NN, SparseMatrix& SM,
 			s = SM.line(j, f);
 			const double diagonal = SM.get_element(j, j);
 			if (diagonal == 0.0)
-				throw std::domain_error("Gauss-Seidel requires a nonzero diagonal to iterate");
-			f[j] += (bb[j] - s) / diagonal;
+				throw std::domain_error("Gauss-Seidel and SOR require a nonzero diagonal to iterate");
+			f[j] += omega * (bb[j] - s) / diagonal;
 		}
 
 		//for (int j = 0; j <= NN; j++)
@@ -47,4 +50,9 @@ inline void solver_Gauss_Seidel(double* f, double* bb, int NN, SparseMatrix& SM,
 	}
 	
 	//std::cout << k << " " << r << std::endl; 
+}
+
+inline void solver_Gauss_Seidel(double* f, double* bb, int NN, SparseMatrix& SM, RhoEstimator *rho = nullptr)
+{
+	solver_SOR(f, bb, NN, SM, 1.0, rho);
 }

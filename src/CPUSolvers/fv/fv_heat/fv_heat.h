@@ -28,13 +28,12 @@ namespace fv_cpu
             T = Variable(grid, hostptr.T);
             rhs = Variable(grid, hostptr.rhs);
 
-            const auto xbc = config.xbc == periodic ? MathBoundary::periodic : MathBoundary::Neumann;
-            T.west = T.east = { xbc, 0.0 };
-            T.south = { MathBoundary::Dirichlet, 1.0 };
-            T.north = { MathBoundary::Dirichlet, 0.0 };
-
-            form_matrix_with_2d_laplace_FV(AT, grid, T, gamma, tau);
             flux = FaceField(grid);
+        }
+
+        void form_matrix()
+        {
+            form_matrix_with_2d_laplace_FV(AT, grid, T, gamma, tau);
         }
 
         SolverImplicitHeat(const SolverImplicitHeat&) = delete;
@@ -61,21 +60,14 @@ namespace fv_cpu
                     if (face_advection)
                         rhs[l] -= flux_balance(grid, flux, i, j);
 
-                    if (i == 0)
-                        rhs[l] += diffusion_boundary_rhs(T.west, j, gamma, 0.5 * grid.hx, grid.Sx);
-                    if (i + 1 == grid.nx)
-                        rhs[l] += diffusion_boundary_rhs(T.east, j, gamma, 0.5 * grid.hx, grid.Sx);
-                    if (j == 0)
-                        rhs[l] += diffusion_boundary_rhs(T.south, i, gamma, 0.5 * grid.hy, grid.Sy);
-                    if (j + 1 == grid.ny)
-                        rhs[l] += diffusion_boundary_rhs(T.north, i, gamma, 0.5 * grid.hy, grid.Sy);
+                    add_diffusion_boundary_rhs(rhs[l], grid, T, i, j, gamma);
                 }
         }
 
         void step(const FaceField* face_advection = nullptr)
         {
             form_rhs(face_advection);
-            solver_Gauss_Seidel(T, rhs, grid.N, AT);
+            solver_SOR(T, rhs, grid.N, AT, 1.0);
         }
     };
 }

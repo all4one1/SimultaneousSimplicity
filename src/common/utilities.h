@@ -32,12 +32,12 @@ struct RUN_STATE
 {
 	std::atomic<int> stop_signal { 0 };
 	int read_recovery = 0;
-	SolverMode compute_mode = SolverMode::CudaStream;
 	int call_i = 0, call_max = 1000, full_reset = 0;
 	double incr_parameter = 0.0;
 	unsigned int heatflux = 0, full_fields = 0;
 	double timeq = 0, time_sec = 0, timeq_limit = 10000, timeq_minimal = 0;
 	size_t iter = 0;
+	std::string scenario;
 	std::string note = "";
 	int test = 0;
 	bool every(int n) { return iter % n == 0; }
@@ -381,9 +381,15 @@ struct Checker
 		if (eps > 0) eps_default = eps;
 	}
 
-	void update()
+	void update(bool first_step = false)
 	{
-		if (last_time == binded_time[0]) return;
+		if (first_step)
+		{
+			iter = i_check = 0;
+			dif = dif_rel = ln_time = 1;
+			ready_to_exit = false;
+		}
+		else if (last_time == binded_time[0]) return;
 		i2 = iter % N;
 		i1 = (iter - 1) % N;
 		i0 = (iter - 2) % N;

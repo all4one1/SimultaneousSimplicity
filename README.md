@@ -3,12 +3,10 @@
 Build with Visual Studio 2022 or newer, C++ build tools, and the Windows 10/11 SDK.
 Select one of the following solution configurations with platform `x64`:
 
-| Configuration | CUDA Toolkit required | Available `cpu` values in `parameters.txt` |
-| --- | --- | --- |
-| `Debug-CPU` | No | `1` (explicit), `2` (implicit) |
-| `Release-CPU` | No | `1` (explicit), `2` (implicit) |
-| `Debug-CUDA` | CUDA 12.8 with Visual Studio integration | `0` (CUDA), `1`, `2` |
-| `Release-CUDA` | CUDA 12.8 with Visual Studio integration | `0` (CUDA), `1`, `2` |
+| Configuration | CUDA Toolkit required |
+| --- | --- |
+| `Debug-CPU`, `Release-CPU` | No |
+| `Debug-CUDA`, `Release-CUDA` | CUDA 12.8 with Visual Studio integration |
 
 The default configuration is `Debug-CPU`. CPU configurations do not import CUDA build
 customizations, compile `.cu` sources, or link CUDA libraries. Each configuration uses
@@ -23,5 +21,21 @@ msbuild SimultaneousSimplicity.sln /p:Configuration=Release-CPU /p:Platform=x64
 ```
 
 The configuration names `Debug` and `Release` have been replaced by `Debug-CUDA` and
-`Release-CUDA`. Selecting `cpu = 0` initializes the CUDA solver and requires a compatible
-NVIDIA GPU and driver. The CPU modes (`cpu = 1` and `cpu = 2`) can also run in a CUDA build.
+`Release-CUDA`.
+
+## Selecting a scenario
+
+Set `scenario` and `discretization` in `parameters.txt` before launching the executable.
+
+```ini
+scenario = ThermalConvectionFixed
+discretization = FV
+```
+
+| FV scenario | Thermal boundary conditions |
+| --- | --- |
+| `ThermalConvectionFixed` (default) | Bottom `T = 1`, top `T = 0` |
+| `ThermalConvectionFlux` | Bottom and top `dT/dy = -1` |
+
+Both scenarios use the same CPU solvers on a cell-centered FV grid.
+Use `continue = 0` for FV because recovery files contain FD node values.

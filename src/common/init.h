@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 #include <system_error>
@@ -69,10 +70,13 @@ inline void set_angles(Physics& physics, double alpha, double beta)
 void init_parameters(Configuration& c, RUN_STATE& run, const std::string& file_name = "parameters.txt")
 {
 	ReadingFile par(file_name);
+	par.reading_string(run.scenario, "scenario", "ThermalConvectionFixed");
+
+	std::string discretization;
+	par.reading_string(discretization, "discretization", "FV");
+	const unsigned int q = discretization == "FV" ? 0 : 1;
+
 	par.reading<int>(run.read_recovery, "continue", 0); // 0 - full start, 1 - full continue, 2 - read fields, state is clear
-	int cpu = static_cast<int>(run.compute_mode);
-	par.reading<int>(cpu, "cpu", static_cast<int>(SolverMode::ExplicitStream));
-	run.compute_mode = static_cast<SolverMode>(cpu);
 	par.reading<double>(run.timeq_limit, "time_limit", 20000);
 	par.reading<double>(run.timeq_minimal, "time_minimal", 0);
 	par.reading<int>(run.call_max, "call_max", 100);
@@ -91,7 +95,6 @@ void init_parameters(Configuration& c, RUN_STATE& run, const std::string& file_n
 	par.reading<double>(grid.Lx, "Lx", 1.0);
 	par.reading<unsigned int>(grid.nx, "nx", 20);
 	par.reading<unsigned int>(grid.ny, "ny", 20);
-	const unsigned int q = is_fv(run.compute_mode) ? 0 : 1;
 	grid = make_grid(grid.Lx, grid.Ly, grid.Lz,
 		static_cast<unsigned int>(grid.Lx) * grid.nx,
 		static_cast<unsigned int>(grid.Ly) * grid.ny,
@@ -159,7 +162,7 @@ void init_run(Backup& backup, RUN_STATE& run, Configuration& c, Arrays& h,
 		run.read_recovery = 0;
 		init_fields(c, h);
 	}
-	else if (run.compute_mode != SolverMode::CudaStream)
+	else
 	{
 		for (unsigned int l = 0; l < c.grid.N; ++l)
 		{
