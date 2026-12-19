@@ -121,6 +121,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\CPUSolvers\fv\fv_heat\fv_heat.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_stream.h" />
     <ClInclude Include="src\CPUSolvers\fv\fv_matrix.h" />
     <ClInclude Include="src\CPUSolvers\diagnostics.h" />
     <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_output.h" />
@@ -147,6 +148,7 @@
     <ClInclude Include="src\kernels\stream.h" />
     <ClInclude Include="src\scenarios\stream.h" />
     <ClInclude Include="src\scenarios\thermal_convection.h" />
+    <ClInclude Include="src\scenarios\thermal_convection_stream.h" />
     <ClInclude Include="src\common\types.h" />
   </ItemGroup>
   <ItemGroup>

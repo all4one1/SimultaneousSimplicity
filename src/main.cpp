@@ -1,21 +1,15 @@
-
-
 #include <cmath>
 #include <fstream>
 #include <iostream>
 
 #include "common/utilities.h"
 #include "common/types.h"
-
-
-using std::cout;
-using std::endl;
-Configuration host{};
 #include "common/init.h"
 #include "scenarios/thermal_convection.h"
+#include "scenarios/thermal_convection_stream.h"
 
+Configuration host{};
 RUN_STATE run;
-
 
 int main()
 {
@@ -35,10 +29,11 @@ int main()
 		host.grid.N);
 	
 
-	Backup backup("recovery", true);
+	Backup backup;
 	std::ofstream w_final, w_temporal;
 	init_run(backup, run, host, hostptr, w_final, w_temporal);
 
+	//scenarios::ThermalConvectionStream scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 	scenarios::ThermalConvection scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 
 reset:
@@ -69,7 +64,7 @@ reset:
 		}
 	} ftimer.end("main");
 
-	cout << "run.stop: " << run.stop_signal << endl;
+	std::cout << "run.stop: " << run.stop_signal << std::endl;
 	
 	return 0;
 }

@@ -6,6 +6,42 @@
 
 namespace fv_cpu
 {
+    // dT/dt + div(u T) = (1/Pr) * laplace(T). Оба потока явные.
+    struct SolverExplicitHeat
+    {
+        GridView grid;
+        Variable T;
+        FaceField flux;
+        double tau, gamma;
+
+        SolverExplicitHeat(const Configuration& c, const Arrays& h)
+            : grid(c.grid.nx, c.grid.ny, c.grid.hx, c.grid.hy),
+              T(grid, h.T), tau(c.tau), gamma(1.0 / c.physics.Pr)
+        {
+            if (grid.N == 0 || (h.N != 0 && h.N != grid.N))
+                throw std::invalid_argument("Heat fields must contain nx * ny FV cells");
+            flux = FaceField(grid);
+        }
+
+        SolverExplicitHeat(const SolverExplicitHeat&) = delete;
+        SolverExplicitHeat& operator=(const SolverExplicitHeat&) = delete;
+
+        ~SolverExplicitHeat()
+        {
+            delete[] flux.x;
+            delete[] flux.y;
+        }
+
+        void step(const FaceField& face_advection)
+        {
+            compute_fluxes(grid, T, face_advection, gamma, flux);
+            const double dt = tau / grid.dV;
+            for (unsigned int j = 0; j < grid.ny; ++j)
+                for (unsigned int i = 0; i < grid.nx; ++i)
+                    T[grid.cell(i, j)] -= dt * flux_balance(grid, flux, i, j);
+        }
+    };
+
     // dT/dt + div(u T) = (1/Pr) * laplace(T). Диффузия неявная, перенос явный.
     struct SolverImplicitHeat
     {

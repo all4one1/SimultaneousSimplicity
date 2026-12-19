@@ -69,6 +69,9 @@
     <ClInclude Include="src\CPUSolvers\fv\fv_heat\fv_heat.h">
       <Filter>FV</Filter>
     </ClInclude>
+    <ClInclude Include="src\CPUSolvers\fv\fv_stream.h">
+      <Filter>FV</Filter>
+    </ClInclude>
     <ClInclude Include="src\CPUSolvers\fv\fv_types.h">
       <Filter>FV</Filter>
     </ClInclude>
@@ -93,6 +96,9 @@
       <Filter>scenarios</Filter>
     </ClInclude>
     <ClInclude Include="src\scenarios\thermal_convection.h">
+      <Filter>scenarios</Filter>
+    </ClInclude>
+    <ClInclude Include="src\scenarios\thermal_convection_stream.h">
       <Filter>scenarios</Filter>
     </ClInclude>
   </ItemGroup>

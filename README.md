@@ -25,7 +25,12 @@ The configuration names `Debug` and `Release` have been replaced by `Debug-CUDA`
 
 ## Selecting a scenario
 
-Set `scenario` and `discretization` in `parameters.txt` before launching the executable.
+Choose the scenario type on the line that constructs `scenario` in `src/main.cpp` and rebuild.
+
+* `scenarios::ThermalConvectionStream` advances vorticity and temperature with explicit Euler. It solves the Poisson equation for the streamfunction each step.
+* `scenarios::ThermalConvection` uses the projection method and implicit heat diffusion.
+
+Both use a cell-centered FV grid. Set the thermal boundary conditions in `parameters.txt`.
 
 ```ini
 scenario = ThermalConvectionFixed
@@ -37,5 +42,5 @@ discretization = FV
 | `ThermalConvectionFixed` (default) | Bottom `T = 1`, top `T = 0` |
 | `ThermalConvectionFlux` | Bottom and top `dT/dy = -1` |
 
-Both scenarios use the same CPU solvers on a cell-centered FV grid.
+The explicit step depends on the grid spacing, diffusivity and velocity. A starting value for `hx = hy = 0.05` and `Pr = 10` is `tau = 0.00025`.
 Use `continue = 0` for FV because recovery files contain FD node values.

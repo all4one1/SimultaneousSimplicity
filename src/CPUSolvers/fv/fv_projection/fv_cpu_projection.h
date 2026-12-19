@@ -7,6 +7,7 @@
 #include "../fv_cpu_operators.h"
 #include "../fv_matrix.h"
 #include "../../iterative_solvers.h"
+#include "../../lu_solver.h"
 
 namespace fv_cpu
 {

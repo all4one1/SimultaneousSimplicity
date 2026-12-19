@@ -50,13 +50,11 @@ namespace fv_cpu
     }
 
     // Интеграл компоненты градиента по ячейке: S * (phi_plus - phi_minus).
-    inline double integrated_gradient(const GridView& g, const Variable& phi,
-        unsigned int i, unsigned int j, Axis direction)
+    inline double integrated_gradient(const GridView& g, const double* phi,
+        unsigned int i, unsigned int j, Axis direction, const Boundary& minus, const Boundary& plus)
     {
         unsigned int coordinate, extent, stride, q;
         double distance, area;
-        const Boundary* minus;
-        const Boundary* plus;
 
         switch (direction)
         {
@@ -67,8 +65,6 @@ namespace fv_cpu
             q = j;
             distance = g.hx;
             area = g.Sx;
-            minus = &phi.west;
-            plus = &phi.east;
             break;
         case Axis::y:
             coordinate = j;
@@ -77,8 +73,6 @@ namespace fv_cpu
             q = i;
             distance = g.hy;
             area = g.Sy;
-            minus = &phi.south;
-            plus = &phi.north;
             break;
         default:
             throw std::invalid_argument("GridView supports only x and y gradient components");
@@ -88,23 +82,31 @@ namespace fv_cpu
         double phi_minus, phi_plus;
         if (coordinate > 0)
             phi_minus = interpolate(phi[l - stride], phi[l]);
-        else if (minus->type == MathBoundary::periodic)
+        else if (minus.type == MathBoundary::periodic)
             phi_minus = interpolate(phi[l + (extent - 1) * stride], phi[l]);
-        else if (minus->type == MathBoundary::LinearExtrapolation)
+        else if (minus.type == MathBoundary::LinearExtrapolation)
             phi_minus = extent > 1 ? 1.5 * phi[l] - 0.5 * phi[l + stride] : phi[l];
         else
-            phi_minus = boundary_value(*minus, q, phi[l], -0.5 * distance);
+            phi_minus = boundary_value(minus, q, phi[l], -0.5 * distance);
 
         if (coordinate + 1 < extent)
             phi_plus = interpolate(phi[l], phi[l + stride]);
-        else if (plus->type == MathBoundary::periodic)
+        else if (plus.type == MathBoundary::periodic)
             phi_plus = interpolate(phi[l], phi[l - (extent - 1) * stride]);
-        else if (plus->type == MathBoundary::LinearExtrapolation)
+        else if (plus.type == MathBoundary::LinearExtrapolation)
             phi_plus = extent > 1 ? 1.5 * phi[l] - 0.5 * phi[l - stride] : phi[l];
         else
-            phi_plus = boundary_value(*plus, q, phi[l], 0.5 * distance);
+            phi_plus = boundary_value(plus, q, phi[l], 0.5 * distance);
 
         return (phi_plus - phi_minus) * area;
+    }
+
+    inline double integrated_gradient(const GridView& g, const Variable& phi,
+        unsigned int i, unsigned int j, Axis direction)
+    {
+        if (direction == Axis::x)
+            return integrated_gradient(g, phi.f, i, j, direction, phi.west, phi.east);
+        return integrated_gradient(g, phi.f, i, j, direction, phi.south, phi.north);
     }
 
     // Интеграл дивергенции по ячейке для скорости в центрах ячеек.

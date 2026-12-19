@@ -9,8 +9,12 @@
 inline double residual_norm(double* f, const double* rhs, int NN, SparseMatrix& a)
 {
     double norm = 0;
-    for (int j = 0; j < NN; ++j) norm = std::hypot(norm, rhs[j] - a.line(j, f));
-    return norm;
+    for (int j = 0; j < NN; ++j)
+    {
+        const double r = rhs[j] - a.line(j, f);
+        norm += r * r;
+    }
+    return std::sqrt(norm);
 }
 
 class RhoEstimator

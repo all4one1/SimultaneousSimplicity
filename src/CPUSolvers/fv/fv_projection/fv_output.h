@@ -5,6 +5,8 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
+#include <sstream>
 #include <string>
 #include "../../../common/utilities.h"
 #include "../fv_cpu_operators.h"
@@ -18,6 +20,7 @@ namespace fv_cpu
         FuncTimer& ftimer;
         RUN_STATE& run;
         StatValues previous{};
+        bool has_previous = false;
         unsigned int steady_count = 0;
 
         static StatValues collect_statistics(const Configuration& c, const Arrays& fields, const Variable& T)
@@ -63,39 +66,78 @@ namespace fv_cpu
 
         void check_convergence(const StatValues& stat)
         {
-            // Относительное изменение без деления на ноль при покое.
-            const auto steady = [](double value, double last)
+            constexpr double tolerance = 1e-5;
+            constexpr unsigned int required = 20;
+            if (!has_previous || run.iter == 1)
             {
-                return std::abs(value - last) <= 1e-5 * std::abs(last);
+                previous = stat;
+                has_previous = true;
+                steady_count = 0;
+                std::cout << "Steady: first sample, count = 0/" << required << std::endl;
+                return;
+            }
+
+            bool steady = true;
+            double largest = 0.0;
+            const char* limiting = nullptr;
+            const auto change = [&](const char* name, double value, double last)
+            {
+                const double diff = std::abs(value - last);
+                steady = steady && diff <= tolerance * std::abs(last);
+                const double relative = last != 0.0 ? diff / std::abs(last)
+                    : (diff == 0.0 ? 0.0 : std::numeric_limits<double>::infinity());
+                if (relative > largest || std::isnan(relative))
+                {
+                    largest = relative;
+                    limiting = name;
+                }
+                return relative;
             };
-            const bool flow_steady = steady(stat.Vmax, previous.Vmax) && steady(stat.Ek, previous.Ek);
-            const bool heat_steady = steady(stat.NuDown, previous.NuDown) && steady(stat.NuTop, previous.NuTop);
-            steady_count = run.iter > 1 && flow_steady && heat_steady ? steady_count + 1 : 0;
+            const double dVmax = change("Vmax", stat.Vmax, previous.Vmax);
+            const double dEk = change("Ek", stat.Ek, previous.Ek);
+            const double dNu = change("Nu", stat.Nu, previous.Nu);
+            steady_count = steady ? steady_count + 1 : 0;
             previous = stat;
 
-            if (steady_count >= 20 && run.timeq >= run.timeq_minimal && run.stop_signal == 0)
+            std::ostringstream report;
+            report << std::scientific << std::setprecision(2)
+                << "dVmax = " << dVmax << ", dEk = " << dEk
+                << ", dNu = " << dNu << "\nSteady: ";
+            if (std::isfinite(largest))
+                report << std::defaultfloat << std::setprecision(3) << largest / tolerance << "x tolerance";
+            else
+                report << "relative change undefined";
+            if (limiting) report << " (" << limiting << ')';
+            report << ", count = " << steady_count << '/' << required;
+            std::cout << report.str() << std::endl;
+
+            if (steady_count >= required && run.timeq >= run.timeq_minimal && run.stop_signal == 0)
                 run.stop_signal = 1;
         }
 
-        static void write_fields(const std::string& folder, const std::string& name,
-            const Grid& grid, const Arrays& fields, unsigned int first_row, unsigned int end_row)
+        void write_fields(const std::string& folder, const std::string& name,
+            const Grid& grid, const Arrays& fields, unsigned int first_row, unsigned int end_row) const
         {
             std::ofstream out(_path(folder) + name + ".txt");
-            out << "x, y, T, p, vx, vy\n" << std::setprecision(12);
+            out << (write_vorticity ? "x, y, T, ksi, omega, vx, vy\n" : "x, y, T, p, vx, vy\n")
+                << std::setprecision(12);
 
             for (unsigned int j = first_row; j < end_row; ++j)
             {
                 for (unsigned int i = 0; i < grid.nx; ++i)
                 {
                     const auto l = i + grid.offset * j;
-                    out << grid.x(i) << ' ' << grid.y(j)
-                        << ' ' << fields.T[l] << ' ' << fields.p[l]
-                        << ' ' << fields.vx[l] << ' ' << fields.vy[l] << '\n';
+                    out << grid.x(i) << ' ' << grid.y(j) << ' ' << fields.T[l];
+                    if (write_vorticity) out << ' ' << fields.ksi[l] << ' ' << fields.omega[l];
+                    else out << ' ' << fields.p[l];
+                    out << ' ' << fields.vx[l] << ' ' << fields.vy[l] << '\n';
                 }
             }
         }
 
     public:
+        bool write_vorticity = false;
+
         RunOutput(std::ostream& w_final_, std::ostream& w_temporal_, FuncTimer& ftimer_, RUN_STATE& run_)
             : w_final(w_final_), w_temporal(w_temporal_), ftimer(ftimer_), run(run_)
         {
@@ -106,7 +148,7 @@ namespace fv_cpu
 
         void after_step(const Configuration& c, const Arrays& fields, const Variable& T)
         {
-            const double interval = run.timeq < 1000.0 ? 0.1 : 10.0;
+            const double interval = run.timeq < 1000.0 ? 1 : 10.0;
             const int steps = (std::max)(1, static_cast<int>(std::round(interval / c.tau)));
             const bool snapshot = run.every_time(c.tau, run.timeq < 1000.0 ? 10.0 : 100.0);
             const bool sample = run.iter == 1 || run.every(steps) || snapshot;
@@ -122,9 +164,9 @@ namespace fv_cpu
 
             if (sample)
             {
-                check_convergence(stat);
                 std::cout << "\nRa = " << Ra << ", t= " << run.timeq << ", " << run.iter
                     << "\nVmax= " << stat.Vmax << ", Ek= " << stat.Ek << ", Nu= " << stat.Nu << std::endl;
+                check_convergence(stat);
                 if (!run.note.empty()) std::cout << "note: " << run.note << std::endl;
 
                 if (run.iter == 1)

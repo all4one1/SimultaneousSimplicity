@@ -840,24 +840,19 @@ double max_difference(const Configuration& c, double* f) {
 
 struct Backup
 {
-	std::string backup_name[2];
-	bool second_backup;
-	Backup(std::string name = "recovery", bool second = false)
-	{
-		backup_name[0] = name + ".txt";
-		backup_name[1] = name + "2.txt";
-		second_backup = second;
-	}
+	std::string backup_name;
+	Backup(std::string name = "recovery") : backup_name(name + ".txt") {}
 
 	void save(size_t iter, double time, int call_i, Configuration& c, std::vector<double*> v = {}, std::string head = "")
 	{
-		stringstream ss, ss2; string str;
-		ss.str(""); ss.clear();
-		//ss << setprecision(15);
-		ss << iter * c.tau;
+		const std::string temporary_name = backup_name + ".tmp";
+		std::ofstream write(temporary_name);
+		if (!write)
+		{
+			std::cerr << "Could not open " << temporary_name << endl;
+			return;
+		}
 
-
-		std::ofstream write(backup_name[0]);
 		write << "x, y, " + head << endl;
 		write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.physics.Ra << endl;
 		write << std::setprecision(10) << std::fixed;
@@ -873,25 +868,17 @@ struct Backup
 			}
 		}
 
-		if (second_backup)
+		write.close();
+		if (!write)
 		{
-			std::ofstream write(backup_name[1]);
-			write << "x, y, " + head << endl;
-			write << "iter,time,call_i,Ra= " << iter << " " << time << " " << call_i << " " << c.physics.Ra << endl;
-			write << std::setprecision(10) << std::fixed;
-			for (unsigned int j = 0; j < c.grid.ny_points; j++) {
-				for (unsigned int i = 0; i < c.grid.nx_points; i++) {
-					unsigned int l = i + c.grid.offset * j;
-					write << c.grid.x(i) << " " << c.grid.y(j) << " ";
-					for (auto& it : v)
-					{
-						write << it[l] << " ";
-					}
-					write << endl;
-				}
-			}
+			std::cerr << "Could not write " << temporary_name << endl;
+			return;
 		}
-	};
+
+		if (!MoveFileExA(temporary_name.c_str(), backup_name.c_str(),
+			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+			std::cerr << "Could not replace " << backup_name << endl;
+	}
 
 	int read(size_t &iter, double &time, int &call_i, Configuration& c, std::vector<double*> v = {}, bool read_state = true)
 	{
@@ -899,12 +886,7 @@ struct Backup
 		string substr;
 		stringstream ss;
 
-		std::ifstream read; 
-		if (check2files(backup_name[0], backup_name[1]))
-			read.open(backup_name[0]);
-		else 
-			read.open(backup_name[1]);
-
+		std::ifstream read(backup_name);
 		if (!read.is_open())
 		{
 			std::cout << "no recovery file" << endl;
@@ -950,9 +932,7 @@ struct Backup
 		string substr;
 		stringstream ss;
 
-		std::ifstream read;
-		if (check2files(backup_name[0], backup_name[1]))	read.open(backup_name[0]);
-		else												read.open(backup_name[1]);
+		std::ifstream read(backup_name);
 
 		for (unsigned int q = 0; q < skip_lines; q++)
 			getline(read, str);
@@ -975,20 +955,6 @@ struct Backup
 			}
 		}
 	}
-
-
-	bool check2files(const std::string& filePath1, const std::string& filePath2) {
-		std::ifstream file1(filePath1, std::ios::binary | std::ios::ate); 
-		std::ifstream file2(filePath2, std::ios::binary | std::ios::ate);
-		if (!file2.is_open()) 
-		{
-			return true;
-		}
-		std::streampos size1 = file1.tellg();
-		std::streampos size2 = file2.tellg();
-		return size1 >= size2; 
-	}
-
 };
 
 

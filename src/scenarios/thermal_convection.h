@@ -30,8 +30,17 @@ namespace scenarios
             vy.west = vy.east = vy.south = vy.north = { MathBoundary::Dirichlet, 0.0 };
 
             auto& T = heat.T;
-            const auto xbc = c.xbc == periodic ? MathBoundary::periodic : MathBoundary::Neumann;
-            T.west = T.east = { xbc, 0.0 };
+            if (c.xbc == periodic)
+            {
+                p.west = p.east = { MathBoundary::periodic };
+                phi.west = phi.east = { MathBoundary::periodic };
+                vx.west = vx.east = { MathBoundary::periodic };
+                vy.west = vy.east = { MathBoundary::periodic };
+                T.west = T.east = { MathBoundary::periodic };
+            }
+            else
+                T.west = T.east = { MathBoundary::Neumann, 0.0 };
+
             if (run.scenario == "ThermalConvectionFixed")
             {
                 T.south = { MathBoundary::Dirichlet, 1.0 };

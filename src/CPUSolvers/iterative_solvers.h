@@ -9,9 +9,9 @@ inline void solver_SOR(double* f, double* bb, int NN, SparseMatrix& SM, double o
 	if (!(omega > 0.0 && omega < 2.0))
 		throw std::invalid_argument("SOR requires 0 < omega < 2");
 
-	const double eps_iter = 1e-8;
+	const double eps_iter = 1e-6;
 	int kmax = 100000;
-	int kmin = 2;
+	int kmin = 3;
 
 	if (rho) rho->reset();
 
@@ -42,7 +42,7 @@ inline void solver_SOR(double* f, double* bb, int NN, SparseMatrix& SM, double o
 		r = residual_norm(f, bb, NN, SM);
 		if (rho) rho->add(r);
 
-		if (r <= residual_tol && k > kmin)
+		if (r <= residual_tol && k >= kmin)
 			break;
 
 		if (r > 1e+6) break;
