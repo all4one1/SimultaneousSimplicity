@@ -120,13 +120,15 @@
     <CudaCompile Include="src\kernels\cuda_stream_solver.cu" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\CPUSolvers\fv\fv_heat\fv_heat.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_heat_mass_transfer\fv_heat.h" />
+    <ClInclude Include="src\CPUSolvers\fv\fv_heat_mass_transfer\fv_concentration.h" />
     <ClInclude Include="src\CPUSolvers\fv\fv_stream.h" />
     <ClInclude Include="src\CPUSolvers\fv\fv_matrix.h" />
     <ClInclude Include="src\CPUSolvers\diagnostics.h" />
     <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_output.h" />
     <ClInclude Include="src\CPUSolvers\fv\others.h" />
     <ClInclude Include="src\CPUSolvers\iterative_solvers.h" />
+    <ClInclude Include="src\CPUSolvers\lu_solver.h" />
     <ClInclude Include="src\CuPoisson\CudaReduction\CuGraph.h" />
     <ClInclude Include="src\CuPoisson\CudaReduction\CuReduction.h" />
     <ClInclude Include="src\CuPoisson\CuPoisson.h" />
@@ -148,6 +150,7 @@
     <ClInclude Include="src\kernels\stream.h" />
     <ClInclude Include="src\scenarios\stream.h" />
     <ClInclude Include="src\scenarios\thermal_convection.h" />
+    <ClInclude Include="src\scenarios\thermosolutal_convection.h" />
     <ClInclude Include="src\scenarios\thermal_convection_stream.h" />
     <ClInclude Include="src\common\types.h" />
   </ItemGroup>

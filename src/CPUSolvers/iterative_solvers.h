@@ -4,12 +4,12 @@
 #include "diagnostics.h"
 #include <iostream>
 
-inline void solver_SOR(double* f, double* bb, int NN, SparseMatrix& SM, double omega, RhoEstimator *rho = nullptr)
+inline void solver_SOR(double* f, double* bb, int NN, SparseMatrix& SM, double omega,
+	RhoEstimator *rho = nullptr, double eps_iter = 1e-6)
 {
 	if (!(omega > 0.0 && omega < 2.0))
 		throw std::invalid_argument("SOR requires 0 < omega < 2");
 
-	const double eps_iter = 1e-6;
 	int kmax = 100000;
 	int kmin = 3;
 

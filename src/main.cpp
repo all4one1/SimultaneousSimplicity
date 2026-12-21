@@ -7,6 +7,7 @@
 #include "common/init.h"
 #include "scenarios/thermal_convection.h"
 #include "scenarios/thermal_convection_stream.h"
+#include "scenarios/thermosolutal_convection.h"
 
 Configuration host{};
 RUN_STATE run;
@@ -34,7 +35,8 @@ int main()
 	init_run(backup, run, host, hostptr, w_final, w_temporal);
 
 	//scenarios::ThermalConvectionStream scenario(host, hostptr, run, w_final, w_temporal, ftimer);
-	scenarios::ThermalConvection scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	//scenarios::ThermalConvection scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	scenarios::ThermosolutalConvection scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 
 reset:
 	if (run.call_i >= run.call_max)				return 0;

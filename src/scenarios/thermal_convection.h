@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../CPUSolvers/fv/fv_heat/fv_heat.h"
+#include "../CPUSolvers/fv/fv_heat_mass_transfer/fv_heat.h"
 #include "../CPUSolvers/fv/fv_projection/fv_cpu_projection.h"
 #include "../CPUSolvers/fv/fv_projection/fv_output.h"
 

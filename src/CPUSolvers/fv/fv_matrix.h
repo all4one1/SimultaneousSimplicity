@@ -47,8 +47,8 @@ namespace fv_cpu
                     }
                     else if (bc.type == MathBoundary::Dirichlet)
                         m[static_cast<int>(l)] += 2.0 * a;
-                    else if (bc.type != MathBoundary::Neumann)
-                        throw std::invalid_argument("Expected Dirichlet, Neumann or periodic boundary");
+                    else if (bc.type != MathBoundary::Neumann && bc.type != MathBoundary::NoFlux)
+                        throw std::invalid_argument("Expected Dirichlet, Neumann, NoFlux or periodic boundary");
                 };
 
                 flux(g.cell(i == 0 ? g.nx - 1 : i - 1, j), ax,

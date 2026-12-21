@@ -128,8 +128,8 @@ namespace fv_cpu
                 rhs += gamma * area / distance * bc.at(q);
             else if (bc.type == MathBoundary::Neumann)
                 rhs += gamma * area * normal * bc.at(q);
-            else if (bc.type != MathBoundary::periodic)
-                throw std::invalid_argument("Expected Dirichlet, Neumann or periodic boundary");
+            else if (bc.type != MathBoundary::periodic && bc.type != MathBoundary::NoFlux)
+                throw std::invalid_argument("Expected Dirichlet, Neumann, NoFlux or periodic boundary");
         };
 
         if (i == 0)        add(phi.west,  j, 0.5 * g.hx, g.Sx, -1.0);
@@ -142,6 +142,8 @@ namespace fv_cpu
     inline double boundary_flux(const Boundary& bc, unsigned int q, double cell_value,
         double velocity, double gamma, double offset, double area)
     {
+        if (bc.type == MathBoundary::NoFlux) return 0.0;
+
         const double face = boundary_value(bc, q, cell_value, offset);
         const double derivative = bc.type == MathBoundary::Neumann
             ? bc.at(q) : gradient(cell_value, face, offset);

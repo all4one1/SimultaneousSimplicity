@@ -66,7 +66,10 @@
     <ClInclude Include="src\kernels\fv_projection.h" />
     <ClInclude Include="src\kernels\fv_fluxes.h" />
     <ClInclude Include="src\kernels\projection\Header.h" />
-    <ClInclude Include="src\CPUSolvers\fv\fv_heat\fv_heat.h">
+    <ClInclude Include="src\CPUSolvers\fv\fv_heat_mass_transfer\fv_heat.h">
+      <Filter>FV</Filter>
+    </ClInclude>
+    <ClInclude Include="src\CPUSolvers\fv\fv_heat_mass_transfer\fv_concentration.h">
       <Filter>FV</Filter>
     </ClInclude>
     <ClInclude Include="src\CPUSolvers\fv\fv_stream.h">
@@ -96,6 +99,9 @@
       <Filter>scenarios</Filter>
     </ClInclude>
     <ClInclude Include="src\scenarios\thermal_convection.h">
+      <Filter>scenarios</Filter>
+    </ClInclude>
+    <ClInclude Include="src\scenarios\thermosolutal_convection.h">
       <Filter>scenarios</Filter>
     </ClInclude>
     <ClInclude Include="src\scenarios\thermal_convection_stream.h">

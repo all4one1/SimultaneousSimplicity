@@ -11,7 +11,7 @@ enum field_name {
 };
 //enum enumside { west, east, south, north, front, back, inner };
 enum class Discretization { FV = 0, FD = 1 };
-enum class MathBoundary { Dirichlet, Neumann, periodic, not_boundary, array_value, complex, LinearExtrapolation };
+enum class MathBoundary { Dirichlet, Neumann, periodic, not_boundary, array_value, complex, LinearExtrapolation, NoFlux };
 enum class Side { center, west, east, south, north, front, back };
 enum class Component { x, y, z };
 
@@ -75,6 +75,11 @@ struct StatValues
 	double NuTop = 0, NuDown = 0, ShrTop = 0, ShrDown = 0;
 	double Nu = 0, Shr = 0;
 	double Nu2 = 0, Shr2 = 0;
+	struct Sherwood
+	{
+		double mean, down, top, volume;
+	};
+	Sherwood Sh_C{}, Sh_C2{};
 	double Vmax = 0, Vx = 0, Vy = 0, Ek = 0;
 	double Cu = 0, Pe = 0;
 	unsigned int n_vortex;

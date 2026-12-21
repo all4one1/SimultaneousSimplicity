@@ -23,7 +23,7 @@ namespace fv_cpu
         bool has_previous = false;
         unsigned int steady_count = 0;
 
-        static StatValues collect_statistics(const Configuration& c, const Arrays& fields, const Variable& T)
+        StatValues collect_statistics(const Configuration& c, const Arrays& fields, const Variable& T) const
         {
             StatValues stat{};
             velocity_stats(c, fields.vx, fields.vy, stat);
@@ -61,10 +61,45 @@ namespace fv_cpu
             for (unsigned int l = 0; l < grid.N; ++l)
                 vyT += fields.vy[l] * fields.T[l];
             stat.Nu2 = 1.0 + c.physics.Pr * grid.Ly * vyT / (grid.N * delta_T);
+            if (write_concentrations)
+            {
+                const auto sherwood = [&](const double* C, double psi, double Sc) -> StatValues::Sherwood
+                {
+                    // На стенке C_wall - C_cell = psi * (T_wall - T_cell).
+                    double delta_C = 0.0, down = 0.0, up = 0.0;
+                    for (unsigned int i = 0; i < grid.nx; ++i)
+                    {
+                        const double bottom_T = boundary_value(T.south, i, T[i], -distance);
+                        const double top_T = boundary_value(T.north, i, T[top + i], distance);
+                        down += psi * (bottom_T - T[i]);
+                        up += psi * (T[top + i] - top_T);
+                        delta_C += C[i] - C[top + i];
+                    }
+                    delta_C = (delta_C + down + up) / grid.nx;
+                    if (delta_C == 0.0)
+                    {
+                        const double nan = std::numeric_limits<double>::quiet_NaN();
+                        return { nan, nan, nan, nan };
+                    }
+
+                    double vyC = 0.0;
+                    for (unsigned int l = 0; l < grid.N; ++l)
+                        vyC += fields.vy[l] * C[l];
+
+                    // Объёмная оценка Sh следует из стационарного баланса Sc*C + psi*Pr*T.
+                    // Исходные уравнения в другой нормировке см. у Bihiche и Lamsaadi (2022),
+                    // ур. (5)–(6) — https://doi.org/10.18280/ijht.400223
+                    const double scale = grid.Ly / (distance * grid.nx * delta_C);
+                    return { 0.5 * (down + up) * scale, down * scale, up * scale,
+                        1.0 + grid.Ly * (Sc * vyC + psi * c.physics.Pr * vyT) / (grid.N * delta_C) };
+                };
+                stat.Sh_C = sherwood(fields.C, c.physics.psi, c.physics.Sc);
+                stat.Sh_C2 = sherwood(fields.C2, c.physics.psi2, c.physics.Sc2);
+            }
             return stat;
         }
 
-        void check_convergence(const StatValues& stat)
+        void check_convergence(const StatValues& stat, const Physics& physics)
         {
             constexpr double tolerance = 1e-5;
             constexpr unsigned int required = 20;
@@ -96,6 +131,16 @@ namespace fv_cpu
             const double dVmax = change("Vmax", stat.Vmax, previous.Vmax);
             const double dEk = change("Ek", stat.Ek, previous.Ek);
             const double dNu = change("Nu", stat.Nu, previous.Nu);
+            if (write_concentrations && (physics.psi != 0.0 || !std::isnan(stat.Sh_C.mean)))
+            {
+                change("Sh_C", stat.Sh_C.mean, previous.Sh_C.mean);
+                change("Sh2_C", stat.Sh_C.volume, previous.Sh_C.volume);
+            }
+            if (write_concentrations && (physics.psi2 != 0.0 || !std::isnan(stat.Sh_C2.mean)))
+            {
+                change("Sh_C2", stat.Sh_C2.mean, previous.Sh_C2.mean);
+                change("Sh2_C2", stat.Sh_C2.volume, previous.Sh_C2.volume);
+            }
             steady_count = steady ? steady_count + 1 : 0;
             previous = stat;
 
@@ -115,12 +160,20 @@ namespace fv_cpu
                 run.stop_signal = 1;
         }
 
+        void write_sherwood(std::ostream& out, const StatValues& stat) const
+        {
+            if (!write_concentrations) return;
+            for (const auto& sh : { stat.Sh_C, stat.Sh_C2 })
+                out << ' ' << sh.mean << ' ' << sh.down << ' ' << sh.top << ' ' << sh.volume;
+        }
+
         void write_fields(const std::string& folder, const std::string& name,
             const Grid& grid, const Arrays& fields, unsigned int first_row, unsigned int end_row) const
         {
             std::ofstream out(_path(folder) + name + ".txt");
-            out << (write_vorticity ? "x, y, T, ksi, omega, vx, vy\n" : "x, y, T, p, vx, vy\n")
-                << std::setprecision(12);
+            out << (write_vorticity ? "x, y, T, ksi, omega, vx, vy" : "x, y, T, p, vx, vy");
+            if (write_concentrations) out << ", C, C2";
+            out << '\n' << std::setprecision(12);
 
             for (unsigned int j = first_row; j < end_row; ++j)
             {
@@ -130,13 +183,16 @@ namespace fv_cpu
                     out << grid.x(i) << ' ' << grid.y(j) << ' ' << fields.T[l];
                     if (write_vorticity) out << ' ' << fields.ksi[l] << ' ' << fields.omega[l];
                     else out << ' ' << fields.p[l];
-                    out << ' ' << fields.vx[l] << ' ' << fields.vy[l] << '\n';
+                    out << ' ' << fields.vx[l] << ' ' << fields.vy[l];
+                    if (write_concentrations) out << ' ' << fields.C[l] << ' ' << fields.C2[l];
+                    out << '\n';
                 }
             }
         }
 
     public:
         bool write_vorticity = false;
+        bool write_concentrations = false;
 
         RunOutput(std::ostream& w_final_, std::ostream& w_temporal_, FuncTimer& ftimer_, RUN_STATE& run_)
             : w_final(w_final_), w_temporal(w_temporal_), ftimer(ftimer_), run(run_)
@@ -161,21 +217,25 @@ namespace fv_cpu
             const double maxdif_T = max_difference(c, fields.T);
             const double elapsed = ftimer.update_and_get("main");
             const auto name = _str(Ra) + " " + _str(run.timeq);
+            const char* sh_header = write_concentrations
+                ? ", Sh_C, ShDown_C, ShTop_C, Sh2_C, Sh_C2, ShDown_C2, ShTop_C2, Sh2_C2" : "";
 
             if (sample)
             {
                 std::cout << "\nRa = " << Ra << ", t= " << run.timeq << ", " << run.iter
                     << "\nVmax= " << stat.Vmax << ", Ek= " << stat.Ek << ", Nu= " << stat.Nu << std::endl;
-                check_convergence(stat);
+                check_convergence(stat, c.physics);
                 if (!run.note.empty()) std::cout << "note: " << run.note << std::endl;
 
                 if (run.iter == 1)
                     w_temporal << "t, time(sec), calc(sec), Vmax, Ek, Vxmax, Vymax, "
-                        "T_point, maxdif_T, Nu, NuDown, NuTop, Nu2, steady_count, Ra=" << Ra << '\n';
+                        "T_point, maxdif_T, Nu, NuDown, NuTop, Nu2" << sh_header << ", steady_count, Ra=" << Ra << '\n';
                 w_temporal << run.timeq << ' ' << elapsed << ' ' << ftimer.get("calc")
                     << ' ' << stat.Vmax << ' ' << stat.Ek << ' ' << stat.Vx << ' ' << stat.Vy
                     << ' ' << fields.T[point] << ' ' << maxdif_T << ' ' << stat.Nu
-                    << ' ' << stat.NuDown << ' ' << stat.NuTop << ' ' << stat.Nu2 << ' ' << steady_count << std::endl;
+                    << ' ' << stat.NuDown << ' ' << stat.NuTop << ' ' << stat.Nu2;
+                write_sherwood(w_temporal, stat);
+                w_temporal << ' ' << steady_count << std::endl;
 
                 if (snapshot)
                 {
@@ -188,10 +248,13 @@ namespace fv_cpu
             if (run.stop_signal > 0)
             {
                 if (w_final.tellp() == std::streampos(0))
-                    w_final << "Ra, Vmax, Ek, Vxmax, Vymax, time(sec), t, T_point, maxdif_T, Nu, NuDown, NuTop, Nu2\n";
+                    w_final << "Ra, Vmax, Ek, Vxmax, Vymax, time(sec), t, T_point, maxdif_T, Nu, NuDown, NuTop, Nu2"
+                        << sh_header << '\n';
                 w_final << Ra << ' ' << stat.Vmax << ' ' << stat.Ek << ' ' << stat.Vx << ' ' << stat.Vy
                     << ' ' << elapsed << ' ' << run.timeq << ' ' << fields.T[point] << ' ' << maxdif_T
-                    << ' ' << stat.Nu << ' ' << stat.NuDown << ' ' << stat.NuTop << ' ' << stat.Nu2 << std::endl;
+                    << ' ' << stat.Nu << ' ' << stat.NuDown << ' ' << stat.NuTop << ' ' << stat.Nu2;
+                write_sherwood(w_final, stat);
+                w_final << std::endl;
                 write_fields("output/final", name, grid, fields, 0, grid.ny);
             }
         }
