@@ -25,11 +25,20 @@ The configuration names `Debug` and `Release` have been replaced by `Debug-CUDA`
 
 ## Selecting a scenario
 
-Choose the scenario type on the line that constructs `scenario` in `src/main.cpp` and rebuild.
+Choose one scenario in [`src/main.cpp`](src/main.cpp) and rebuild.
+The default is `scenarios::ThermosolutalConvectionImplicit`.
 
-* `scenarios::ThermalConvectionStream` advances vorticity and temperature with explicit Euler. It solves the Poisson equation for the streamfunction each step.
-* `scenarios::ThermalConvection` uses the projection method and implicit heat diffusion.
-* `scenarios::ThermosolutalConvection` uses the projection method with temperature and two concentrations. Include `scenarios/thermosolutal_convection.h` for this type.
+| FV projection scenario | Explicit Euler | Implicit diffusion |
+| --- | --- | --- |
+| Flow and temperature | `ThermalConvectionExplicit` | `ThermalConvectionImplicit` |
+| Flow, temperature and two concentrations | `ThermosolutalConvectionExplicit` | `ThermosolutalConvectionImplicit` |
+
+The scenario selects the time scheme for all equations. Both versions use the same output format.
+The explicit projection advances velocity without pressure, solves the Poisson equation directly
+for pressure, then corrects the velocities in the cells and on the faces.
+
+`scenarios::ThermalConvectionStream` advances vorticity and temperature with explicit Euler.
+It solves the Poisson equation for the streamfunction each step.
 
 Set the matching thermal boundary conditions in `parameters.txt`.
 
@@ -43,14 +52,12 @@ discretization = FV
 | Bottom `T = 1`, top `T = 0` | `ThermalConvectionFixed` (default) | `ThermosolutalConvectionFixed` |
 | Bottom and top `dT/dy = -1` | `ThermalConvectionFlux` | `ThermosolutalConvectionFlux` |
 
-The two thermal scenarios solve only for flow and temperature, regardless of the Soret coefficients.
-
-The explicit step depends on the grid spacing, diffusivity and velocity. A starting value for `hx = hy = 0.05` and `Pr = 10` is `tau = 0.00025`.
+The explicit step depends on the grid spacing, diffusivity and velocity. A starting value for `hx = hy = 0.05`, `Re = 1` and `Pr = 10` is `tau = 0.00025`.
 Use `continue = 0` for FV because recovery files contain FD node values.
 
 ## Ternary mixture with the FV projection method
 
-`ThermosolutalConvection` advances two independent concentrations for both thermal boundary conditions.
+Both thermosolutal scenarios advance two independent concentrations for either thermal boundary condition.
 Set the Schmidt numbers and Soret coefficients in `parameters.txt`. An example with opposite signs is
 
 ```ini
@@ -63,9 +70,12 @@ psi2 = 0.1
 
 Both Schmidt numbers default to 1000. The Soret coefficients default to `psi = -0.2` and `psi2 = 0.0`.
 
-1. Compute buoyancy from `(Ra / Pr) * (T + C + C2)` at the start of the step and project the velocity.
-2. Advance temperature using the corrected face velocities.
-3. Solve directly for `C` and `C2` with the same face velocities. Each solve uses the old concentration for advection, the new concentration for diffusion and the new temperature for the Soret term.
+Both schemes compute buoyancy from `(Ra / Pr) * (T + C + C2)` at the start of the step.
+
+* `ThermosolutalConvectionExplicit` advances both concentrations, then temperature, then velocity.
+  This order uses the original temperature for the Soret term and the original face velocities for advection.
+* `ThermosolutalConvectionImplicit` projects the velocity, advances temperature and then solves for both concentrations.
+  The scalar equations use the corrected face velocities and the Soret term uses the updated temperature.
 
 The wall condition is `dC/dn = psi * dT/dn` for each component with its own coefficient.
 The field files include `C` and `C2` after `vy`. Both `w_temporal.dat` and `w_final.dat` report Sherwood numbers for each component.

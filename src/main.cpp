@@ -35,8 +35,10 @@ int main()
 	init_run(backup, run, host, hostptr, w_final, w_temporal);
 
 	//scenarios::ThermalConvectionStream scenario(host, hostptr, run, w_final, w_temporal, ftimer);
-	//scenarios::ThermalConvection scenario(host, hostptr, run, w_final, w_temporal, ftimer);
-	scenarios::ThermosolutalConvection scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	//scenarios::ThermalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	//scenarios::ThermalConvectionImplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	scenarios::ThermosolutalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	//scenarios::ThermosolutalConvectionImplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 
 reset:
 	if (run.call_i >= run.call_max)				return 0;
