@@ -3,6 +3,7 @@
 - **Keep it simple.** Prefer straightforward, readable, and concise code. Avoid overengineering, unnecessary abstractions, design patterns, and additional layers of indirection.
 - **Allow duplication when it improves clarity.** Do not introduce a shared function or class solely to eliminate a few repeated lines.
 - **Make minimal changes.** Modify only what is necessary to accomplish the requested task. Leave unrelated code untouched.
+- **Preserve the structure of `main()` and the top-level abstraction.** Never change either without the user's explicit permission. Adding a scenario does not grant permission to change how scenarios are selected or how the main loop is organized.
 - **Do not refactor unless explicitly requested.** Do not reorganize code, rename variables, restructure classes, or change existing interfaces without a clear need arising from the task.
 - **Avoid unnecessary exception handling.** Do not introduce `try-catch` blocks unless exceptions can be meaningfully handled or recovery is required.
 - **Avoid excessive defensive programming.** Do not add redundant validation, null checks, bounds checks, or fallback mechanisms for conditions already guaranteed by the surrounding code. Retain checks necessary for correctness and safety.

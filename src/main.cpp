@@ -5,6 +5,7 @@
 #include "common/utilities.h"
 #include "common/types.h"
 #include "common/init.h"
+#include "scenarios/poiseuille.h"
 #include "scenarios/thermal_convection.h"
 #include "scenarios/thermal_convection_stream.h"
 #include "scenarios/thermosolutal_convection.h"
@@ -14,7 +15,8 @@ RUN_STATE run;
 
 int main()
 {
-	init_parameters(host, run, "parameters.txt");
+	//init_parameters(host, run, "parameters.txt");
+	init_parameters(host, run, "parameters_poiseuille.txt");
 
 	Arrays hostptr{};
 	FuncTimer ftimer;
@@ -34,8 +36,9 @@ int main()
 	std::ofstream w_final, w_temporal;
 	init_run(backup, run, host, hostptr, w_final, w_temporal);
 
+	scenarios::PoiseuilleExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 	//scenarios::ThermalConvectionStream scenario(host, hostptr, run, w_final, w_temporal, ftimer);
-	scenarios::ThermalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	//scenarios::ThermalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 	//scenarios::ThermalConvectionImplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 	//scenarios::ThermosolutalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 	//scenarios::ThermosolutalConvectionImplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);

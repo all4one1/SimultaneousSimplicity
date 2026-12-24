@@ -524,6 +524,24 @@ void write_x_line(unsigned int j, std::string folder, std::string name, Configur
 }
 
 
+// ƒл€ двумерных полей шаг равен ширине строки, дл€ готовых профилей Ч единице.
+void write_y_line(unsigned int i, std::string folder, std::string name, const Configuration& c,
+	std::vector<double*> v = {}, std::string head = "T, vx, vy, vz, C, Psi", unsigned int stride = 0)
+{
+	if (stride == 0) stride = c.grid.offset;
+	std::ofstream w(folder + name + ".txt");
+
+	w << "y, " << head << '\n' << std::setprecision(12);
+	for (unsigned int j = 0; j < c.grid.ny_points; j++)
+	{
+		unsigned int l = i + stride * j;
+		w << c.grid.y(j);
+		for (auto it : v)
+			w << ' ' << it[l];
+		w << '\n';
+	}
+}
+
 unsigned int vortex_count(unsigned int j,  Configuration& c, double *ksi)
 {
 	unsigned int count = 0;

@@ -95,6 +95,9 @@
     <ClInclude Include="src\CPUSolvers\fv\fv_projection\fv_output.h">
       <Filter>FV</Filter>
     </ClInclude>
+    <ClInclude Include="src\scenarios\poiseuille.h">
+      <Filter>scenarios</Filter>
+    </ClInclude>
     <ClInclude Include="src\scenarios\stream.h">
       <Filter>scenarios</Filter>
     </ClInclude>

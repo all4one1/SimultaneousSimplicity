@@ -26,7 +26,7 @@ The configuration names `Debug` and `Release` have been replaced by `Debug-CUDA`
 ## Selecting a scenario
 
 Choose one scenario in [`src/main.cpp`](src/main.cpp) and rebuild.
-The default is `scenarios::ThermosolutalConvectionImplicit`.
+The current selection is `scenarios::ThermalConvectionExplicit`.
 
 | FV projection scenario | Explicit Euler | Implicit diffusion |
 | --- | --- | --- |
@@ -54,6 +54,45 @@ discretization = FV
 
 The explicit step depends on the grid spacing, diffusivity and velocity. A starting value for `hx = hy = 0.05`, `Re = 1` and `Pr = 10` is `tau = 0.00025`.
 Use `continue = 0` for FV because recovery files contain FD node values.
+
+## Plane Poiseuille flow
+
+Select [`PoiseuilleExplicit`](src/scenarios/poiseuille.h) in `src/main.cpp` and rebuild.
+The scenario starts from rest and advances only velocity and pressure.
+This example for `parameters.txt` uses 120 × 20 cells and runs once to the time limit.
+
+```ini
+discretization = FV
+Lx = 6
+Ly = 1
+nx = 20
+ny = 20
+Re = 1
+tau = 0.0004
+p_in = 6
+p_out = 0
+time_limit = 2
+call_max = 1
+continue = 0
+```
+
+The scenario sets open ends regardless of `xbc`. It fixes pressure at the left and right faces
+with `p_in > p_out` and uses `dvx/dx = 0`, `vy = 0` at both ends.
+The stationary walls have `vx = vy = 0` and `dp/dy = 0`.
+
+With `G = (p_in - p_out) / Lx`, the steady solution is `p = p_in - G*x`,
+`vx = Re*G*y*(Ly-y)/2`, `vy = 0`. The flow rate per unit depth is `Re*G*Ly^3/12`.
+Compare it with `Q_in` and `Q_out` in `output/w_final.dat`, computed from the corrected face velocities.
+The final cell values are in `output/final/Poiseuille <time>.txt`.
+
+Both `w_temporal.dat` and `w_final.dat` report the centerline speed `Vx_axis` at
+`(Lx/2, Ly/2)`, the steady peak `Vx_axis_exact = Re*G*Ly^2/8` and the absolute
+relative difference `error_axis_pct` in percent. For even row counts, parabolic
+interpolation estimates the centerline speed. `Vxmax` remains the maximum over cell centers.
+
+Each sample also writes `output/lines/Poiseuille <time>.txt` at `x = Lx/2`.
+The columns contain `y`, `vx`, `vy`, the steady profile `vx_exact` and `abs_error_vx`.
+During startup, the difference from the steady profile includes the transient.
 
 ## Ternary mixture with the FV projection method
 

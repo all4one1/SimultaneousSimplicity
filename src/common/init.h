@@ -104,6 +104,8 @@ void init_parameters(Configuration& c, RUN_STATE& run, const std::string& file_n
 	par.reading<double>(physics.Ra, "Ra", 5000);
 	par.reading<double>(physics.Rad, "Rad", 5000);
 	par.reading<double>(physics.Re, "Re", 1.0);
+	par.reading<double>(physics.p_in, "p_in", 1.0);
+	par.reading<double>(physics.p_out, "p_out", 0.0);
 	par.reading<double>(physics.Pr, "Pr", 10);
 	par.reading<double>(physics.Le, "Le", 130);
 	par.reading<double>(physics.Sc, "Sc", 1000);

@@ -44,6 +44,7 @@ struct Grid
 struct Physics
 {
 	double Ra, Rad, Rav, Re, Pe, Pr, Le;
+	double p_in, p_out;
 	double Sc, Sc2, Sc11, Sc12, Sc21, Sc22;
 	double psi, psi1, psi2, psiS;
 	double Q, K, M, A, Ca, Gr;
