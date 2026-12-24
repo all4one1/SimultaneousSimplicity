@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <iostream>
 
 #include "../../common/utilities.h"
@@ -12,17 +13,17 @@ namespace stream_cpu
 
 	inline void collect_statistics(Configuration& c, const RUN_STATE& run, Arrays& fields, StatValues& stat)
 	{
-		//Nu_y(c, fields.T, stat.NuTop, stat.NuDown, run.heatflux ? 1.0 : 0);
-		//Nu_y(c, fields.C, stat.ShrTop, stat.ShrDown, run.heatflux ? 1.0 : 0);
+		//Nu_y(c, fields.T, stat.Nu.top, stat.Nu.down, run.heatflux ? 1.0 : 0);
+		//Nu_y(c, fields.C, stat.Sh_C.top, stat.Sh_C.down, run.heatflux ? 1.0 : 0);
 
 		make_full(c, fields.buffer, fields.T, run.full_fields);
 		make_full(c, fields.buffer2, fields.C, run.full_fields);
 		transform_to_velocity(c, fields.ksi, fields.vx, fields.vy);
 		velocity_stats(c, fields.vx, fields.vy, stat);
-		Nu_y_for_fixed_flux(c, fields.buffer, stat.Nu);
-		Nu_y_for_fixed_flux(c, fields.buffer2, stat.Shr);
-		Nu_y_for_fixed_flux2(c, fields.buffer, fields.vy, c.physics.Pr, stat.Nu2);
-		Nu_y_for_fixed_flux2(c, fields.buffer2, fields.vy, c.physics.Sc, stat.Shr2);
+		Nu_y_for_fixed_flux(c, fields.buffer, stat.Nu.mean);
+		Nu_y_for_fixed_flux(c, fields.buffer2, stat.Sh_C.mean);
+		Nu_y_for_fixed_flux2(c, fields.buffer, fields.vy, c.physics.Pr, stat.Nu.volume);
+		Nu_y_for_fixed_flux2(c, fields.buffer2, fields.vy, c.physics.Sc, stat.Sh_C.volume);
 
 		stat.n_vortex = vortex_count((c.grid.ny_points - 1) / 2, c, fields.ksi);
 		stat.ksi_max = absmax(fields.ksi, c.grid.N);
@@ -60,19 +61,19 @@ namespace stream_cpu
 		{
 			w_temporal << "t, time(sec), time(sec)v2, max_ksi, omega_sum, ksi_point, T_point, C_point, Vmax, Ek, Csum, "
 				"dC, dC1, Nu, Shr, Nu2, Shr2, Vxmax, Vymax, maxdif_T, maxdif_C, ksi_incr, check_Vmax, Ek_incr, N_vortex, "
-				<< " Ra=" << c.physics.Ra << std::endl;
+				<< "output_note, Ra=" << c.physics.Ra << std::endl;
 		}
 		w_temporal << run.timeq << " " << ftimer.update_and_get("main") << " " << ftimer.get("calc")
 			<< " " << stat.ksi_max << " " << stat.omega_sum
 			<< " " << fields.ksi[sample_index] << " " << fields.T[sample_index] << " " << fields.C[sample_index]
 			<< " " << stat.Vmax << " " << stat.Ek << " " << stat.C_sum_signed
 			<< " " << dC << " " << dC1
-			<< " " << stat.Nu << " " << stat.Shr
-			<< "  " << stat.Nu2 << " " << stat.Shr2
+			<< " " << stat.Nu.mean << " " << stat.Sh_C.mean
+			<< "  " << stat.Nu.volume << " " << stat.Sh_C.volume
 			<< "  " << stat.Vx << " " << stat.Vy
 			<< "  " << max_difference(c, fields.T) << " " << max_difference(c, fields.C)
 			<< "  " << check_ksi_max.ln_time << " " << check_Vmax.ln_time << " " << check_Ek.ln_time
-			<< " " << stat.n_vortex << std::endl;
+			<< " " << stat.n_vortex << " " << std::quoted(run.output_note) << std::endl;
 
 		if (run.timeq >= run.timeq_minimal)
 		{
@@ -106,12 +107,13 @@ namespace stream_cpu
 		const RUN_STATE& run, const Arrays& fields, const StatValues& stat, FuncTimer& ftimer)
 	{
 		if (run.call_i == 0)
-			w_final << "Ra, ksi_max, ksi_max2, omega_sum, Vmax, Ek, C_sum, time(sec), t, Nu, Shr, N_vortex" << std::endl;
+			w_final << "Ra, ksi_max, ksi_max2, omega_sum, Vmax, Ek, C_sum, time(sec), t, Nu, Shr, N_vortex, output_note" << std::endl;
 
 		w_final << c.physics.Ra << " " << stat.ksi_max << " " << std::pow(stat.ksi_max, 2)
 			<< " " << stat.omega_sum << " " << stat.Vmax << " " << stat.Ek << " " << stat.C_sum_signed
 			<< " " << ftimer.update_and_get("main") << " " << run.timeq
-			<< " " << stat.Nu << " " << stat.Shr << " " << stat.n_vortex << std::endl;
+			<< " " << stat.Nu.mean << " " << stat.Sh_C.mean << " " << stat.n_vortex
+			<< " " << std::quoted(run.output_note) << std::endl;
 
 		backup.save(run.iter, run.timeq, run.call_i, c,
 			{ fields.ksi, fields.omega, fields.T, fields.C, fields.C2 }, "ksi, omega, T, C, C2");

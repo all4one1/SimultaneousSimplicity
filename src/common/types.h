@@ -72,14 +72,11 @@ struct PhysicalValues
 struct StatValues 
 {
 	double ksi_max = 0, ksi_sum = 0, omega_max = 0, omega_sum = 0, C_sum = 0, C_sum_signed = 0;
-	double NuTop = 0, NuDown = 0, ShrTop = 0, ShrDown = 0;
-	double Nu = 0, Shr = 0;
-	double Nu2 = 0, Shr2 = 0;
-	struct Sherwood
+	struct TransferNumber
 	{
 		double mean, down, top, volume;
 	};
-	Sherwood Sh_C{}, Sh_C2{};
+	TransferNumber Nu{}, Sh_C{}, Sh_C2{};
 	double Vmax = 0, Vx = 0, Vy = 0, Ek = 0;
 	double Cu = 0, Pe = 0;
 	unsigned int n_vortex;

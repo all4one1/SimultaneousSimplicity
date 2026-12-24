@@ -39,31 +39,31 @@ namespace fv_cpu
                     delta_T += boundary_value(T.south, i, T[i], -distance)
                              - boundary_value(T.north, i, T[top + i], distance);
                 delta_T /= grid.nx;
-                stat.NuDown = -grid.Ly * T.south.value / delta_T;
-                stat.NuTop = -grid.Ly * T.north.value / delta_T;
+                stat.Nu.down = -grid.Ly * T.south.value / delta_T;
+                stat.Nu.top = -grid.Ly * T.north.value / delta_T;
             }
             else
             {
                 delta_T = T.south.value - T.north.value;
                 for (unsigned int i = 0; i < grid.nx; ++i)
                 {
-                    stat.NuDown += T.south.value - T[i];
-                    stat.NuTop += T[top + i] - T.north.value;
+                    stat.Nu.down += T.south.value - T[i];
+                    stat.Nu.top += T[top + i] - T.north.value;
                 }
                 const double scale = grid.Ly / (distance * grid.nx * delta_T);
-                stat.NuDown *= scale;
-                stat.NuTop *= scale;
+                stat.Nu.down *= scale;
+                stat.Nu.top *= scale;
             }
-            stat.Nu = 0.5 * (stat.NuDown + stat.NuTop);
+            stat.Nu.mean = 0.5 * (stat.Nu.down + stat.Nu.top);
 
             // Объёмная оценка Nu по среднему конвективному потоку.
             double vyT = 0.0;
             for (unsigned int l = 0; l < grid.N; ++l)
                 vyT += fields.vy[l] * fields.T[l];
-            stat.Nu2 = 1.0 + c.physics.Pr * grid.Ly * vyT / (grid.N * delta_T);
+            stat.Nu.volume = 1.0 + c.physics.Pr * grid.Ly * vyT / (grid.N * delta_T);
             if (write_concentrations)
             {
-                const auto sherwood = [&](const double* C, double psi, double Sc) -> StatValues::Sherwood
+                const auto sherwood = [&](const double* C, double psi, double Sc) -> StatValues::TransferNumber
                 {
                     // На стенке C_wall - C_cell = psi * (T_wall - T_cell).
                     double delta_C = 0.0, down = 0.0, up = 0.0;
@@ -130,7 +130,7 @@ namespace fv_cpu
             };
             const double dVmax = change("Vmax", stat.Vmax, previous.Vmax);
             const double dEk = change("Ek", stat.Ek, previous.Ek);
-            const double dNu = change("Nu", stat.Nu, previous.Nu);
+            const double dNu = change("Nu", stat.Nu.mean, previous.Nu.mean);
             if (write_concentrations && (physics.psi != 0.0 || !std::isnan(stat.Sh_C.mean)))
             {
                 change("Sh_C", stat.Sh_C.mean, previous.Sh_C.mean);
@@ -223,19 +223,19 @@ namespace fv_cpu
             if (sample)
             {
                 std::cout << "\nRa = " << Ra << ", t= " << run.timeq << ", " << run.iter
-                    << "\nVmax= " << stat.Vmax << ", Ek= " << stat.Ek << ", Nu= " << stat.Nu << std::endl;
+                    << "\nVmax= " << stat.Vmax << ", Ek= " << stat.Ek << ", Nu= " << stat.Nu.mean << std::endl;
                 check_convergence(stat, c.physics);
                 if (!run.note.empty()) std::cout << "note: " << run.note << std::endl;
 
                 if (run.iter == 1)
                     w_temporal << "t, time(sec), calc(sec), Vmax, Ek, Vxmax, Vymax, "
-                        "T_point, maxdif_T, Nu, NuDown, NuTop, Nu2" << sh_header << ", steady_count, Ra=" << Ra << '\n';
+                        "T_point, maxdif_T, Nu, NuDown, NuTop, Nu2" << sh_header << ", steady_count, output_note, Ra=" << Ra << '\n';
                 w_temporal << run.timeq << ' ' << elapsed << ' ' << ftimer.get("calc")
                     << ' ' << stat.Vmax << ' ' << stat.Ek << ' ' << stat.Vx << ' ' << stat.Vy
-                    << ' ' << fields.T[point] << ' ' << maxdif_T << ' ' << stat.Nu
-                    << ' ' << stat.NuDown << ' ' << stat.NuTop << ' ' << stat.Nu2;
+                    << ' ' << fields.T[point] << ' ' << maxdif_T << ' ' << stat.Nu.mean
+                    << ' ' << stat.Nu.down << ' ' << stat.Nu.top << ' ' << stat.Nu.volume;
                 write_sherwood(w_temporal, stat);
-                w_temporal << ' ' << steady_count << std::endl;
+                w_temporal << ' ' << steady_count << ' ' << std::quoted(run.output_note) << std::endl;
 
                 if (snapshot)
                 {
@@ -249,12 +249,12 @@ namespace fv_cpu
             {
                 if (w_final.tellp() == std::streampos(0))
                     w_final << "Ra, Vmax, Ek, Vxmax, Vymax, time(sec), t, T_point, maxdif_T, Nu, NuDown, NuTop, Nu2"
-                        << sh_header << '\n';
+                        << sh_header << ", output_note\n";
                 w_final << Ra << ' ' << stat.Vmax << ' ' << stat.Ek << ' ' << stat.Vx << ' ' << stat.Vy
                     << ' ' << elapsed << ' ' << run.timeq << ' ' << fields.T[point] << ' ' << maxdif_T
-                    << ' ' << stat.Nu << ' ' << stat.NuDown << ' ' << stat.NuTop << ' ' << stat.Nu2;
+                    << ' ' << stat.Nu.mean << ' ' << stat.Nu.down << ' ' << stat.Nu.top << ' ' << stat.Nu.volume;
                 write_sherwood(w_final, stat);
-                w_final << std::endl;
+                w_final << ' ' << std::quoted(run.output_note) << std::endl;
                 write_fields("output/final", name, grid, fields, 0, grid.ny);
             }
         }

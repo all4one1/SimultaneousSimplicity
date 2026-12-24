@@ -39,6 +39,7 @@ struct RUN_STATE
 	size_t iter = 0;
 	std::string scenario;
 	std::string note = "";
+	std::string output_note = "";
 	int test = 0;
 	bool every(int n) { return iter % n == 0; }
 	bool every_time(double tau, double t) { int tt = (int)(ceil(1.0 / tau) * t); return iter % (tt) == 0; }

@@ -35,9 +35,9 @@ int main()
 	init_run(backup, run, host, hostptr, w_final, w_temporal);
 
 	//scenarios::ThermalConvectionStream scenario(host, hostptr, run, w_final, w_temporal, ftimer);
-	//scenarios::ThermalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	scenarios::ThermalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 	//scenarios::ThermalConvectionImplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
-	scenarios::ThermosolutalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
+	//scenarios::ThermosolutalConvectionExplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 	//scenarios::ThermosolutalConvectionImplicit scenario(host, hostptr, run, w_final, w_temporal, ftimer);
 
 reset:
